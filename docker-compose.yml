@@ -1,0 +1,10 @@
+services:
+  game:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: dope-war:latest
+    container_name: dope-war-game
+    ports:
+      - "8080:80"
+    restart: unless-stopped
