@@ -1,8 +1,11 @@
 import Phaser from 'phaser';
 import './style.css';
-import { cities, drugs, vehicles, properties, type Property } from './data.ts';
+import { cities, drugs, vehicles, properties, bankRate, bankInterestCap, type Property, type Theme } from './data.ts';
 import { project, usOutline, canada, mexico, lakes, stateLines, interstates, routes, towns, type LatLon } from './mapData.ts';
-import { fresh, restore, cargo, price, trade, purchase, purchaseProperty, visitCity, workingCash, type State } from './economy.ts';
+import { fresh, restore, cargo, capacity, price, marketHigh, trade, purchase, purchaseProperty, visitCity, workingCash, deposit, withdraw, interestFor, netWorth, type State } from './economy.ts';
+import { drawCar, trafficIds } from './cars.ts';
+import { STREET_WIDTH, FAR_FACTOR, MID_FACTOR, groundAt, night, seeded, drawSky, drawCloud, drawFar, drawSkyline, drawTree, treeKind } from './scenery.ts';
+
 const key = 'drug-wars-v1';
 let state: State = fresh();
 try {
@@ -15,6 +18,7 @@ const overlay = document.querySelector<HTMLDivElement>('#overlay')!;
 let modal = '';
 let message = '';
 let saveFailed = false;
+const money = (n: number) => `$${Math.round(n).toLocaleString()}`;
 function save() {
     try {
         localStorage.setItem(key, JSON.stringify(state));
@@ -24,9 +28,13 @@ function save() {
     }
     hud();
 }
-function hud() { document.querySelector('#hud')!.innerHTML = `<div><small>HEALTH</small><span class="health">▰▰▰▰▰</span></div><div><small>CASH</small>$${state.cash.toLocaleString()}</div><div><small>CARGO</small>${cargo(state)} <span class="muted">/ ${vehicles[state.vehicle].cargoCapacity}</span></div><div><small>YOUR RIDE</small>${vehicles[state.vehicle].name}</div><div><small>LOCATION</small>${cities[state.city].name}</div>`; document.querySelector('footer span:last-child')!.innerHTML = saveFailed ? 'SAVE UNAVAILABLE' : 'LOCAL SAVE <i>●</i>'; }
+function hud() {
+    document.querySelector('#hud')!.innerHTML = `<div><small>CASH</small>${money(state.cash)}</div><div><small>BANK</small>${money(state.bank)}</div><div><small>CARGO</small>${cargo(state)} <span class="muted">/ ${capacity(state)}</span></div><div><small>YOUR RIDE</small>${vehicles[state.vehicle].name}</div><div><small>LOCATION</small>${cities[state.city].name}</div>`;
+    document.querySelector('footer span:last-child')!.innerHTML = saveFailed ? 'SAVE UNAVAILABLE' : 'LOCAL SAVE <i>●</i>';
+}
 function close() { modal = ''; overlay.className = ''; overlay.innerHTML = ''; game.canvas.focus(); }
 function panel(content: string) { overlay.className = 'active'; overlay.innerHTML = `<section class="panel">${content}</section>`; }
+function on(selector: string, handler: (event: MouseEvent) => void) { document.querySelector(selector)?.addEventListener('click', e => handler(e as MouseEvent)); }
 let toastTimer: ReturnType<typeof setTimeout>;
 function toast(text: string) {
     let notice = document.querySelector<HTMLDivElement>('#toast');
@@ -40,49 +48,65 @@ function toast(text: string) {
     notice.classList.add('visible');
     toastTimer = setTimeout(() => notice!.classList.remove('visible'), 4500);
 }
-function menu() { modal = 'menu'; panel(`<div class="eyebrow">SIX CITIES. ONE COAST TO COAST RUN.</div><h1>Start small.<br>Leave with more.</h1><p>Trade the market. Upgrade your ride. Buy homes and rent-paying businesses. Work your way from Portland to New York City.</p><p><b>← → / A D</b> walk &nbsp; <b>E</b> enter &nbsp; <b>Esc</b> close<br>Walk to the freeway exit to return to the map.</p><div class="actions"><button id="continue">${state.screen === 'city' ? 'CONTINUE ON THE STREET' : 'EXPLORE THE MAP'} →</button><button class="secondary" id="reset">NEW RUN</button></div><p class="muted">~4–6 MINUTE ROUTE · OPTIONAL PROPERTY · AUTO SAVED · DESKTOP KEYBOARD</p>`); document.querySelector('#continue')!.addEventListener('click', close); document.querySelector('#reset')!.addEventListener('click', () => { panel('<h2>Start a new run?</h2><p>This replaces your saved cash, cargo, and city progress.</p><div class="actions"><button id="yes">START FRESH</button><button class="secondary" id="no">KEEP MY RUN</button></div>'); document.querySelector('#no')!.addEventListener('click', menu); document.querySelector('#yes')!.addEventListener('click', () => { state = fresh(); save(); close(); game.scene.start('world'); }); }); }
-// One silhouette per vehicle id. Offsets are in unscaled pixels from the car's
-// centre line; `cabin` is [bottom-rear, bottom-front, top-rear, top-front].
-interface CarLook { color: number; half: number; body: number; roof: number; cabin: [number, number, number, number]; wheel: number; glass?: number; extra?: 'rust' | 'rack' | 'spoiler' | 'spare' | 'chrome' | 'stripe' }
-const carLooks: Record<string, CarLook> = {
-    starter: { color: 0xa8673a, half: 20, body: 12, roof: 11, cabin: [-18, 12, -17, 4], wheel: 5.5, extra: 'rust' },
-    subaru: { color: 0x3f7a4f, half: 23, body: 11, roof: 11, cabin: [-21, 11, -20, 5], wheel: 6, extra: 'rack' },
-    tesla: { color: 0xdfe4e6, half: 24, body: 10, roof: 10, cabin: [-17, 13, -8, 4], wheel: 6, glass: 0x26363f },
-    bmw: { color: 0x2f5fbf, half: 23, body: 10, roof: 9, cabin: [-14, 12, -8, 5], wheel: 6, extra: 'stripe' },
-    jeep: { color: 0x7a7f3c, half: 21, body: 14, roof: 13, cabin: [-18, 8, -18, 6], wheel: 7, extra: 'spare' },
-    cadillac: { color: 0x1f262b, half: 27, body: 10, roof: 10, cabin: [-14, 12, -10, 7], wheel: 5.5, extra: 'chrome', glass: 0x4a6470 },
-    porsche: { color: 0xd2402e, half: 22, body: 8, roof: 10, cabin: [-16, 12, -6, 2], wheel: 6, extra: 'spoiler' }
+function menu() {
+    modal = 'menu';
+    panel(`<div class="eyebrow">${cities.length} CITIES. ONE COAST TO COAST RUN.</div><h1>Start small.<br>Leave with more.</h1><p>Trade the market. Upgrade your ride. Bank your profits, buy homes and rent-paying businesses. Work your way from Portland to New York City.</p><p><b>← → / A D</b> walk &nbsp; <b>Shift</b> run &nbsp; <b>E</b> enter &nbsp; <b>Esc</b> close<br>Walk to the freeway exit to return to the map.</p><div class="actions"><button id="continue">${state.screen === 'city' ? 'CONTINUE ON THE STREET' : 'EXPLORE THE MAP'} →</button><button class="secondary" id="reset">NEW RUN</button></div><p class="muted">~7–9 MINUTE ROUTE · OPTIONAL PROPERTY · AUTO SAVED · DESKTOP KEYBOARD</p>`);
+    on('#continue', close);
+    on('#reset', () => {
+        panel('<h2>Start a new run?</h2><p>This replaces your saved cash, bank balance, cargo, and city progress.</p><div class="actions"><button id="yes">START FRESH</button><button class="secondary" id="no">KEEP MY RUN</button></div>');
+        on('#no', menu);
+        on('#yes', () => { state = fresh(); save(); close(); game.scene.start('world'); });
+    });
+}
+
+// Street layout. Interaction zones come from the same numbers the art uses.
+type SpotId = 'market' | 'news' | 'house' | 'bank' | 'dealer' | 'business';
+const layout: { id: SpotId; x: number; w: number; hint: string }[] = [
+    { id: 'market', x: 200, w: 220, hint: 'E  ENTER CORNER MARKET · BUY LOW, SELL HIGH' },
+    { id: 'news', x: 470, w: 130, hint: 'E  READ THE NEWSSTAND · COMPARE CITY PRICES' },
+    { id: 'house', x: 650, w: 190, hint: 'E  ENTER HOUSE · BUY A HOME' },
+    { id: 'bank', x: 900, w: 230, hint: 'E  ENTER BANK · EARN INTEREST EACH VISIT' },
+    { id: 'dealer', x: 1180, w: 250, hint: 'E  ENTER MOTOR CO. · UPGRADE YOUR RIDE' },
+    { id: 'business', x: 1480, w: 230, hint: 'E  ENTER BUSINESS · EARN RENT EACH VISIT' }
+];
+const spotAt = (x: number) => layout.find(b => Math.abs(x - (b.x + b.w / 2)) < b.w / 2 + 10);
+const FREEWAY_X = 1860, EXIT_X = 1905;
+const openers: Record<SpotId, () => void> = {
+    market: () => openShop(), news: () => openNews(), house: () => openProperty('house'),
+    bank: () => openBank(), dealer: () => openDealer(), business: () => openProperty('business')
 };
+
+interface Mover { body: Phaser.GameObjects.Container; speed: number; lane: number }
 class World extends Phaser.Scene {
     g!: Phaser.GameObjects.Graphics;
-    person!: Phaser.GameObjects.Container;
+    person: Phaser.GameObjects.Container | null = null;
+    torso!: Phaser.GameObjects.Graphics;
+    legs: Phaser.GameObjects.Graphics[] = [];
+    bubble!: Phaser.GameObjects.Text;
     cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
     keys!: Record<string, Phaser.Input.Keyboard.Key>;
+    clouds: Phaser.GameObjects.Graphics[] = [];
+    traffic: Mover[] = [];
+    train: Phaser.GameObjects.Graphics | null = null;
+    theme: Theme = 'pines';
     walking = 0;
     exitLock = false;
     constructor() { super('world'); }
     create() {
-        this.g = this.add.graphics();
+        this.person = null;
+        this.clouds = [];
+        this.traffic = [];
+        this.train = null;
         this.cursors = this.input.keyboard!.createCursorKeys();
-        this.keys = this.input.keyboard!.addKeys('A,D,E,ESC') as Record<string, Phaser.Input.Keyboard.Key>;
+        this.keys = this.input.keyboard!.addKeys('A,D,E,ESC,SHIFT') as Record<string, Phaser.Input.Keyboard.Key>;
         this.input.keyboard!.on('keydown-E', (event: KeyboardEvent) => {
             if (event.repeat || modal || state.screen !== 'city' || !this.person)
                 return;
-            if (Math.abs(this.person.x - 365) < 85)
-                openShop();
-            else if (Math.abs(this.person.x - 835) < 95)
-                openDealer();
-            else if (Math.abs(this.person.x - 615) < 60)
-                openProperty('house');
-            else if (Math.abs(this.person.x - 1120) < 75)
-                openProperty('business');
+            const spot = spotAt(this.person.x);
+            if (spot)
+                openers[spot.id]();
         });
-        this.input.keyboard!.on('keydown-ESC', () => {
-            if (modal)
-                close();
-            else
-                menu();
-        });
+        this.input.keyboard!.on('keydown-ESC', () => modal ? close() : menu());
         if (state.screen === 'city')
             this.city();
         else
@@ -90,62 +114,9 @@ class World extends Phaser.Scene {
         hud();
     }
     label(x: number, y: number, t: string, size = 16, color = '#e6ecda') { return this.add.text(x, y, t, { fontFamily: 'Space Mono, monospace', fontSize: size, color }); }
-    rect(x: number, y: number, w: number, h: number, c: number) { this.g.fillStyle(c); this.g.fillRect(x, y, w, h); }
-    car(x: number, y: number, color = 0xc4ed76) { this.rect(x - 22, y - 12, 44, 16, color); this.rect(x - 12, y - 22, 25, 12, color); this.rect(x - 9, y - 20, 19, 8, 0x36505b); this.g.fillStyle(0x142328); this.g.fillCircle(x - 13, y + 4, 6); this.g.fillCircle(x + 14, y + 4, 6); }
-    // Draw a vehicle facing right; (x, y) is just above the axle line.
-    carSprite(x: number, y: number, id: string, s = 1) {
-        const look = carLooks[id] ?? carLooks.starter;
-        const { color, half, body, roof, wheel } = look;
-        const [br, bf, tr, tf] = look.cabin;
-        const g = this.g;
-        const P = (dx: number, dy: number) => new Phaser.Geom.Point(x + dx * s, y + dy * s);
-        const box = (dx: number, dy: number, w: number, h: number, c: number) => { g.fillStyle(c); g.fillRect(x + dx * s, y + dy * s, w * s, h * s); };
-        g.fillStyle(0x000000, .25);
-        g.fillEllipse(x, y + (4 + wheel) * s, (half * 2 + 6) * s, 5 * s);
-        if (look.extra === 'spare') {
-            g.fillStyle(0x1b2629);
-            g.fillCircle(x - (half + 2) * s, y - body * .55 * s, 6 * s);
-        }
-        box(-half, -body, half * 2, body + 4, color);
-        g.fillStyle(color);
-        g.fillPoints([P(br, -body), P(tr, -body - roof), P(tf, -body - roof), P(bf, -body)], true);
-        g.fillStyle(look.glass ?? 0x36505b);
-        g.fillPoints([P(br + 3, -body), P(tr + 2.5, -body - roof + 2), P(tf - 1.5, -body - roof + 2), P(bf - 3.5, -body)], true);
-        box((tr + tf) / 2 - 1, -body - roof, 2, roof, color);
-        box(half - 3, -body + 2, 3, 3, 0xf6e7a1);
-        box(-half, -body + 2, 2.5, 3, 0xd04a3a);
-        switch (look.extra) {
-            case 'rust':
-                box(-12, -5, 5, 3, 0x6e4426);
-                box(6, -9, 4, 2, 0x6e4426);
-                break;
-            case 'rack':
-                box(tr - 1, -body - roof - 3, tf - tr + 2, 1.5, 0x1f2d30);
-                box(tr + 2, -body - roof - 2, 1.5, 2, 0x1f2d30);
-                box(tf - 3, -body - roof - 2, 1.5, 2, 0x1f2d30);
-                break;
-            case 'spoiler':
-                box(-half, -body - 4, 7, 2, 0x1f2d30);
-                box(-half + 2, -body - 2, 1.5, 2, 0x1f2d30);
-                break;
-            case 'stripe':
-                box(-half + 4, -body + 1, 4, 1.5, 0x8fc4ff);
-                box(-half + 8, -body + 1, 4, 1.5, 0x1d2f6b);
-                box(-half + 12, -body + 1, 4, 1.5, 0xd8443a);
-                box(-half, -body - 2, 5, 2, color);
-                break;
-            case 'chrome':
-                box(-half, -body + 4, half * 2, 1.5, 0xcfd6d8);
-                break;
-        }
-        g.fillStyle(0x142328);
-        g.fillCircle(x - (half - 8) * s, y + 4 * s, wheel * s);
-        g.fillCircle(x + (half - 8) * s, y + 4 * s, wheel * s);
-        g.fillStyle(0x9aa7a6);
-        g.fillCircle(x - (half - 8) * s, y + 4 * s, wheel * .4 * s);
-        g.fillCircle(x + (half - 8) * s, y + 4 * s, wheel * .4 * s);
-    }
-    // Smooth a lat/lon path into canvas points.
+    rect(x: number, y: number, w: number, h: number, c: number, alpha = 1) { this.g.fillStyle(c, alpha); this.g.fillRect(x, y, w, h); }
+
+    // ---------- USA map ----------
     road(path: readonly LatLon[], steps = 48) {
         const pts = path.map(p => { const { x, y } = project(p); return new Phaser.Math.Vector2(x, y); });
         return pts.length < 3 ? pts : new Phaser.Curves.Spline(pts).getPoints(steps);
@@ -184,6 +155,7 @@ class World extends Phaser.Scene {
     }
     map() {
         const ocean = 0x17323d;
+        this.g = this.add.graphics();
         this.cameras.main.setBounds(0, 0, 1100, 620);
         this.rect(0, 0, 1100, 620, ocean);
         for (let x = 0; x < 1100; x += 35)
@@ -191,7 +163,6 @@ class World extends Phaser.Scene {
                 this.g.fillStyle(0x21424c);
                 this.g.fillCircle(x, y, 1);
             }
-        // Land: neighbours, a drop shadow, then the US itself.
         this.g.fillStyle(0x2f4d4f);
         this.g.fillPoints(this.poly(canada), true);
         this.g.fillPoints(this.poly(mexico), true);
@@ -225,13 +196,11 @@ class World extends Phaser.Scene {
         }
         this.g.lineStyle(2, 0x7d9a70);
         this.g.strokePoints(us, true);
-        // Background road network.
         const network = interstates.map(path => this.road(path));
         network.forEach(r => this.stroke(r, 4, 0x2b3c3b, .8));
         network.forEach(r => this.stroke(r, 1.5, 0x8b9b87, .45));
-        // The playable route: asphalt with a dashed centre line once a leg is open.
-        routes.forEach((leg, i) => {
-            const pts = this.road(leg.path, 64);
+        const legs = routes.map(leg => this.road(leg.path, 64));
+        legs.forEach((pts, i) => {
             const open = state.unlocked.includes(i + 1), driven = state.completed.includes(i);
             if (driven)
                 this.stroke(pts, 14, 0xc4ed76, .22);
@@ -242,10 +211,7 @@ class World extends Phaser.Scene {
                 this.dashed(pts, 6, 5);
             }
         });
-        routes.forEach((leg, i) => {
-            const mid = this.road(leg.path, 64)[32];
-            this.shield(mid.x, mid.y, leg.highway, state.unlocked.includes(i + 1));
-        });
+        legs.forEach((pts, i) => this.shield(pts[32].x, pts[32].y, routes[i].highway, state.unlocked.includes(i + 1)));
         for (const town of towns) {
             const { x, y } = project(town.at);
             this.g.fillStyle(0xb7c7b5, .8);
@@ -260,8 +226,14 @@ class World extends Phaser.Scene {
         this.label(555, 528, 'GULF OF MEXICO', 10, '#6f969d');
         this.label(560, 66, 'C A N A D A', 11, '#6f969d');
         this.label(330, 450, 'M E X I C O', 11, '#6f969d');
-        // City markers. Labels sit where they collide least with the roads.
-        const placement: [number, number, number, number][] = [[16, -12, 0, 0], [-16, -12, 1, 0], [-16, -2, 1, 0], [16, 2, 0, 0], [0, 16, .5, 0], [16, -12, 0, 0]];
+        // The frontier city (unlocked, not yet completed) pulses.
+        const goal = cities.findIndex((_, i) => state.unlocked.includes(i) && !state.completed.includes(i));
+        if (goal >= 0) {
+            const { x, y } = project([cities[goal].lat, cities[goal].lon]);
+            const ring = this.add.circle(x, y, 13).setStrokeStyle(3, 0xc4ed76).setFillStyle(0, 0);
+            this.tweens.add({ targets: ring, scale: 2.1, alpha: 0, duration: 1400, repeat: -1 });
+        }
+        const placement = { right: [16, -12, 0], left: [-16, -12, 1], below: [0, 16, .5], 'below-left': [-12, 10, 1], 'below-right': [12, 10, 0] } as const;
         cities.forEach((c, i) => {
             const { x, y } = project([c.lat, c.lon]);
             const unlocked = state.unlocked.includes(i), done = state.completed.includes(i);
@@ -273,159 +245,196 @@ class World extends Phaser.Scene {
                 this.g.fillStyle(0x0f2026);
                 this.g.fillCircle(x, y, 3.5);
             }
-            const [dx, dy, ox, oy] = placement[i];
-            const text = this.label(x + dx, y + dy, c.name.toUpperCase(), 14, unlocked ? '#f0f4df' : '#a0b2a6').setOrigin(ox, oy).setStroke('#0f2026', 4);
-            const status = this.label(x + dx, y + dy + 18, done ? '✓ COMPLETED' : unlocked ? 'ENTER CITY →' : 'LOCKED · ' + vehicles[i].name.toUpperCase(), 9, unlocked ? '#c4ed76' : '#a0b2a6').setOrigin(ox, oy).setStroke('#0f2026', 3);
-            if (unlocked) {
-                let area = Phaser.Geom.Rectangle.Union(text.getBounds(), status.getBounds());
-                area = Phaser.Geom.Rectangle.Union(area, new Phaser.Geom.Rectangle(x - 16, y - 16, 32, 32));
-                const hit = this.add.zone(area.x, area.y, area.width, area.height).setOrigin(0).setInteractive({ useHandCursor: true });
-                hit.on('pointerdown', () => {
-                    if (modal)
-                        return;
-                    const rent = visitCity(state, i);
-                    if (rent === null)
-                        return;
-                    save();
-                    this.scene.restart();
-                    if (rent > 0)
-                        toast(`RENT COLLECTED +$${rent.toLocaleString()} · ${c.name}`);
-                });
-                hit.on('pointerover', () => text.setColor('#c4ed76'));
-                hit.on('pointerout', () => text.setColor('#f0f4df'));
-            }
+            const [dx, dy, ox] = placement[c.label];
+            const text = this.label(x + dx, y + dy, c.name.toUpperCase(), 14, unlocked ? '#f0f4df' : '#a0b2a6').setOrigin(ox, 0).setStroke('#0f2026', 4);
+            const status = this.label(x + dx, y + dy + 18, done ? '✓ COMPLETED' : unlocked ? 'ENTER CITY →' : 'LOCKED · ' + vehicles[i].name.toUpperCase(), 9, unlocked ? '#c4ed76' : '#a0b2a6').setOrigin(ox, 0).setStroke('#0f2026', 3);
+            if (!unlocked)
+                return;
+            let area = Phaser.Geom.Rectangle.Union(text.getBounds(), status.getBounds());
+            area = Phaser.Geom.Rectangle.Union(area, new Phaser.Geom.Rectangle(x - 16, y - 16, 32, 32));
+            const hit = this.add.zone(area.x, area.y, area.width, area.height).setOrigin(0).setInteractive({ useHandCursor: true });
+            hit.on('pointerdown', () => {
+                if (modal)
+                    return;
+                const visit = visitCity(state, i);
+                if (visit === null)
+                    return;
+                save();
+                this.scene.restart();
+                const parts = [visit.rent && `RENT +${money(visit.rent)}`, visit.interest && `INTEREST +${money(visit.interest)}`].filter(Boolean);
+                if (parts.length)
+                    toast(`${parts.join(' · ')} · ${c.name}`);
+            });
+            hit.on('pointerover', () => text.setColor('#c4ed76'));
+            hit.on('pointerout', () => text.setColor('#f0f4df'));
         });
-        // Your actual ride, parked just above the current city.
         const here = project([cities[state.city].lat, cities[state.city].lon]);
-        this.carSprite(here.x, here.y - 22, vehicles[state.vehicle].id, .8);
+        drawCar(this.g, here.x, here.y - 22, vehicles[state.vehicle].id, .8);
         const finished = state.completed.length === cities.length;
         this.rect(890, 300, 165, 258, 0x132b31);
         this.label(911, 318, 'YOUR ROUTE', 10, '#c4ed76');
-        this.label(911, 340, `${String(cities.length).padStart(2, '0')} CITIES\n${String(vehicles.length - 1).padStart(2, '0')} UPGRADES\n01 FINAL RIDE`, 13);
+        this.label(911, 340, `${String(cities.length).padStart(2, '0')} CITIES\n${String(state.completed.length).padStart(2, '0')} COMPLETED\n${money(netWorth(state))} NET`, 13);
         this.label(911, 402, 'YOUR RIDE', 10, '#92aaa0');
-        this.carSprite(972, 452, vehicles[state.vehicle].id, 1.3);
+        drawCar(this.g, 972, 452, vehicles[state.vehicle].id, 1.3);
         this.label(911, 472, vehicles[state.vehicle].name, 13);
         this.label(911, 500, finished ? 'RUN COMPLETE ✓' : 'NEXT RIDE', 10, '#92aaa0');
         this.label(911, 520, finished ? vehicles.at(-1)!.name : vehicles[Math.min(state.vehicle + 1, vehicles.length - 1)].name, 15);
         document.querySelector('#hint')!.textContent = 'CLICK AN UNLOCKED CITY · MENU FOR A NEW RUN';
     }
-    ground(x: number) { return state.city === 1 ? 480 - 40 * Math.sin(x / 240) : 480; }
-    tree(x: number, palm = false) {
-        const y = this.ground(x);
-        this.rect(x, y - 105, 7, 105, 0x685d43);
-        this.g.fillStyle(palm ? 0x648754 : 0x3e7257);
-        if (palm) {
-            for (let j = 0; j < 5; j++)
-                this.g.fillEllipse(x + 3 + Math.cos(j * 1.3) * 20, y - 110 + Math.sin(j * 1.3) * 8, 65, 12);
-        }
-        else {
-            this.g.fillTriangle(x + 3, y - 158, x - 28, y - 75, x + 34, y - 75);
-            this.g.fillTriangle(x + 3, y - 120, x - 33, y - 40, x + 39, y - 40);
-        }
-    }
+
+    // ---------- City street ----------
+    ground(x: number) { return groundAt(this.theme, x); }
     city() {
         const c = cities[state.city];
-        this.cameras.main.setBounds(0, 0, 1560, 620);
-        this.rect(0, 0, 1560, 620, c.sky);
-        this.g.fillStyle(state.city === 2 ? 0xf6e3a9 : 0xc9dad1);
-        this.g.fillCircle(1230, 90, 45);
-        // Small scenery changes give each new stop its own silhouette.
-        if (state.city === 3) {
+        const theme = this.theme = c.theme, dark = night(theme);
+        this.cameras.main.setBounds(0, 0, STREET_WIDTH, 620);
+        drawSky(this.add.graphics().setScrollFactor(0), theme, c.sky);
+        if (!dark) {
             for (let i = 0; i < 5; i++) {
-                const x = i * 360 - 80;
-                this.g.fillStyle(0x899baa);
-                this.g.fillTriangle(x, 390, x + 200, 120 + i % 2 * 35, x + 440, 390);
-                this.g.fillStyle(0xe4ebe6);
-                this.g.fillTriangle(x + 143, 195 + i % 2 * 35, x + 200, 120 + i % 2 * 35, x + 264, 195 + i % 2 * 35);
+                const cloud = this.add.graphics().setScrollFactor(.15).setPosition(i * 270 + 40, 60 + (i * 53) % 120);
+                drawCloud(cloud, .7 + (i % 3) * .25);
+                this.clouds.push(cloud);
             }
         }
-        if (state.city === 4) {
-            this.rect(0, 335, 1560, 145, 0x6a9dae);
-            for (let x = 0; x < 1560; x += 90)
-                this.rect(x, 362, 42, 3, 0xa6cbd1);
+        drawFar(this.add.graphics().setScrollFactor(FAR_FACTOR), theme);
+        drawSkyline(this.add.graphics().setScrollFactor(MID_FACTOR), theme);
+        // Street surface, then the elevated train (behind the buildings), then everything else.
+        this.g = this.add.graphics();
+        const sidewalk = dark ? 0x3c3a4f : 0x6b7772, road = dark ? 0x232130 : 0x37484b;
+        for (let x = 0; x < STREET_WIDTH; x += 4) {
+            const y = this.ground(x);
+            this.rect(x, y, 4, 22, sidewalk);
+            this.rect(x, y + 22, 4, 3, dark ? 0x5a5670 : 0x8d9690);
+            this.rect(x, y + 25, 4, 620 - y, road);
         }
-        const dense = state.city >= 4;
-        const spacing = dense ? 100 : 135;
-        const skylineColor = [0x789696, 0x789696, 0x789696, 0xb6ada0, 0x627e91, 0x847e88][state.city];
-        for (let i = 0; i < Math.ceil(1560 / spacing); i++) {
-            const x = i * spacing;
-            const top = dense ? 140 - i % 4 * 22 : 225 - i % 3 * 25;
-            this.rect(x, top, dense ? 90 : 110, 480 - top, skylineColor);
-            for (let y = top + 20; y < 425; y += 45) {
-                for (let j = 0; j < 4; j++)
-                    this.rect(x + 12 + j * 20, y, 8, dense ? 18 : 30, dense ? 0xd0c6a5 : 0x9db5b1);
+        for (let x = 0; x < STREET_WIDTH; x += 80)
+            this.rect(x, this.ground(x) + 84, 40, 3, dark ? 0x8c86a8 : 0xb2b5a0);
+        if (theme === 'lake') {
+            for (let x = 50; x < STREET_WIDTH; x += 260)
+                this.rect(x, 290, 9, this.ground(x) - 290, 0x435c68);
+            this.rect(0, 278, STREET_WIDTH, 12, 0x435c68);
+            this.train = this.add.graphics();
+            for (let car = 0; car < 4; car++) {
+                const x = car * 118;
+                this.train.fillStyle(0xa8bdc2);
+                this.train.fillRect(x, -38, 112, 38);
+                this.train.fillStyle(0x385663);
+                for (let wx = x + 10; wx < x + 106; wx += 24)
+                    this.train.fillRect(wx, -31, 16, 15);
+                this.train.fillStyle(0xc84b3d);
+                this.train.fillRect(x, -8, 112, 3);
             }
-            if (state.city === 4 && i % 4 === 1)
-                this.rect(x + 40, top - 40, 4, 40, skylineColor);
-            if (state.city === 5 && i % 3 === 0) {
-                this.rect(x + 25, top - 35, 35, 28, 0x5e5253);
-                this.rect(x + 28, top - 7, 4, 7, 0x463f47);
-                this.rect(x + 53, top - 7, 4, 7, 0x463f47);
-                this.g.fillStyle(0x5e5253);
-                this.g.fillTriangle(x + 20, top - 35, x + 42, top - 48, x + 65, top - 35);
-            }
+            this.train.setPosition(-600, 278);
+            this.g = this.add.graphics();
         }
-        for (let x = 0; x < 1560; x += 4)
-            this.rect(x, this.ground(x), 4, 620 - this.ground(x), 0x37484b);
-        for (let x = 0; x < 1560; x += 80)
-            this.rect(x, this.ground(x) + 65, 40, 3, 0xb2b5a0);
-        if (state.city < 4)
-            [80, 510, 910, 1220, 1500].forEach(x => this.tree(x, state.city === 2));
-        else {
-            // Chicago's elevated rail and New York's fire escapes are scenery only.
-            if (state.city === 4) {
-                for (let x = 50; x < 1560; x += 260)
-                    this.rect(x, 286, 9, 194, 0x435c68);
-                this.rect(0, 278, 1560, 12, 0x435c68);
-                this.rect(960, 239, 210, 38, 0xa8bdc2);
-                for (let x = 975; x < 1170; x += 35)
-                    this.rect(x, 246, 23, 18, 0x385663);
+        const kind = treeKind(theme);
+        if (kind)
+            [90, 445, 865, 1155, 1455, 1760].forEach(x => drawTree(this.g, x, this.ground(x), kind));
+        for (let x = 60; x < STREET_WIDTH; x += 330)
+            this.lamp(x + 15, dark);
+        for (const b of layout) {
+            if (b.id === 'market')
+                this.building(b.x, b.w, 'CORNER MARKET', 'BUY LOW · SELL HIGH', dark ? 0x3b2f5c : 0x385c52);
+            else if (b.id === 'news')
+                this.newsstand(b.x, b.w);
+            else if (b.id === 'bank')
+                this.bank(b.x, b.w, c.name);
+            else if (b.id === 'dealer') {
+                this.building(b.x, b.w, 'MOTOR CO.', 'VEHICLE DEALERSHIP', 0x535e66, true);
+                const y = this.ground(b.x + b.w / 2);
+                drawCar(this.g, b.x + 92, y - 50, vehicles[Math.min(state.city + 1, vehicles.length - 1)].id, 1.4);
             }
-            else {
-                for (let x = 30; x < 1560; x += 300) {
-                    for (let y = 215; y < 400; y += 60) {
-                        this.rect(x, y, 60, 5, 0x453f47);
-                        this.rect(x + 15, y, 4, 60, 0x453f47);
-                    }
-                }
-                this.car(1050, 510, 0xe8ba54);
-                this.car(550, 530, 0xe8ba54);
-            }
+            else
+                this.propertyBuilding(properties.find(p => p.city === state.city && p.kind === b.id)!, b.x, b.w);
         }
-        this.building(220, 210, 'CORNER MARKET', 'DRUG TRADING', [0x385c52, 0x385c52, 0x385c52, 0x786a57, 0x4d657b, 0x785d59][state.city]);
-        this.building(690, 245, 'MOTOR CO.', 'VEHICLE DEALERSHIP', 0x535e66);
-        // The dealership shows the ride for sale; your own ride is parked at the kerb.
-        this.carSprite(850, this.ground(850) - 24, vehicles[Math.min(state.city + 1, vehicles.length - 1)].id, 1.4);
-        this.carSprite(150, this.ground(150) + 45, vehicles[state.vehicle].id, 1.5);
-        this.propertyBuilding(properties.find(p => p.city === state.city && p.kind === 'house')!, 470, 185);
-        this.propertyBuilding(properties.find(p => p.city === state.city && p.kind === 'business')!, 975, 230);
-        this.rect(1330, this.ground(1330) - 145, 7, 145, 0x738175);
-        this.rect(1260, this.ground(1330) - 145, 165, 55, 0x355c48);
-        this.label(1275, this.ground(1330) - 132, 'FREEWAY →', 18);
-        this.label(1277, this.ground(1330) - 109, 'RETURN TO USA MAP', 9);
-        this.label(28, 25, c.name.toUpperCase(), 28, '#203d3a').setScrollFactor(0);
-        this.label(29, 67, c.tag, 10, '#355550').setScrollFactor(0);
-        this.person = this.add.container(state.x, this.ground(state.x));
-        const art = this.add.graphics();
-        art.fillStyle(0x1c2a31);
-        art.fillRect(-8, -29, 7, 29);
-        art.fillRect(2, -29, 7, 29);
-        art.fillStyle(0xc4ed76);
-        art.fillRect(-11, -53, 23, 27);
-        art.fillStyle(0xd5ad87);
-        art.fillRect(-7, -69, 15, 16);
-        art.fillStyle(0x23373a);
-        art.fillRect(-8, -73, 17, 8);
-        art.fillStyle(0xd5ad87);
-        art.fillRect(-15, -50, 5, 22);
-        art.fillRect(12, -50, 5, 22);
-        this.person.add(art);
-        this.cameras.main.startFollow(this.person, true, .12, 1);
-        this.cameras.main.setFollowOffset(0, this.ground(state.x) - 310);
+        const fy = this.ground(FREEWAY_X);
+        this.rect(FREEWAY_X, fy - 145, 7, 145, 0x738175);
+        this.rect(FREEWAY_X - 70, fy - 145, 165, 55, 0x355c48);
+        this.g.lineStyle(2, 0xe6ecda);
+        this.g.strokeRect(FREEWAY_X - 66, fy - 141, 157, 47);
+        this.label(FREEWAY_X - 55, fy - 132, 'FREEWAY →', 18);
+        this.label(FREEWAY_X - 53, fy - 109, 'RETURN TO USA MAP', 9);
+        // Your ride, parked at the kerb where you start.
+        drawCar(this.g, 150, this.ground(150) + 36, vehicles[state.vehicle].id, 1.3);
+        this.spawnTraffic(theme);
+        this.label(28, 25, c.name.toUpperCase(), 28, dark ? '#f2e8ff' : '#203d3a').setScrollFactor(0).setStroke(dark ? '#1d1838' : '#e8efe8', 3);
+        this.label(29, 67, `${c.state} · ${c.tag}`, 10, dark ? '#c9b8e8' : '#355550').setScrollFactor(0);
+        this.makePerson(state.x);
         this.exitLock = false;
-        document.querySelector('#hint')!.textContent = '← → / A D  WALK     E  ENTER     WALK RIGHT TO THE FREEWAY EXIT';
+        document.querySelector('#hint')!.textContent = '← → / A D  WALK     SHIFT  RUN     E  ENTER     WALK RIGHT TO THE FREEWAY EXIT';
     }
-    building(x: number, w: number, name: string, sub: string, color: number) { const y = this.ground(x + w / 2); this.rect(x, y - 205, w, 205, color); this.rect(x - 7, y - 209, w + 14, 13, 0x263e3d); this.rect(x + 14, y - 175, w - 28, 44, 0x1e3535); this.label(x + 24, y - 164, name, 17, '#d7e3bc'); this.label(x + 25, y - 139, sub, 8, '#99b5a0'); this.rect(x + 30, y - 105, 65, 65, 0x87aaa0); this.rect(x + 118, y - 99, 54, 99, 0x223b38); this.rect(x + 159, y - 48, 4, 4, 0xdbeaaa); this.label(x + 120, y - 30, '[ E ]', 11, '#c4ed76'); }
+    lamp(x: number, dark: boolean) {
+        const y = this.ground(x) + 14;
+        if (dark) {
+            this.g.fillStyle(0xffe6a0, .12);
+            this.g.fillCircle(x + 14, y - 128, 34);
+        }
+        this.rect(x, y - 130, 4, 130, 0x2b3a3c);
+        this.rect(x, y - 132, 20, 4, 0x2b3a3c);
+        this.rect(x + 12, y - 129, 10, 5, dark ? 0xffe6a0 : 0xd9dcc8);
+    }
+    building(x: number, w: number, name: string, sub: string, color: number, showroom = false) {
+        const y = this.ground(x + w / 2), dark = night(this.theme);
+        this.rect(x, y - 205, w, 205, color);
+        this.rect(x, y - 205, 6, 205, 0x000000, .12);
+        this.rect(x - 7, y - 209, w + 14, 13, 0x263e3d);
+        this.rect(x + 14, y - 175, w - 28, 44, 0x1e3535);
+        if (dark) {
+            this.g.lineStyle(2, 0xff4fd8, .9);
+            this.g.strokeRect(x + 12, y - 177, w - 24, 48);
+        }
+        this.label(x + 24, y - 164, name, 17, '#d7e3bc');
+        this.label(x + 25, y - 139, sub, 8, '#99b5a0');
+        const glass = dark ? 0xf2d58a : 0x87aaa0;
+        if (showroom) {
+            this.rect(x + 18, y - 120, 150, 88, 0x1e3535);
+            this.rect(x + 22, y - 116, 142, 80, glass);
+            this.rect(x + 22, y - 116, 142, 6, 0xffffff, .25);
+        }
+        else {
+            this.rect(x + 24, y - 109, 74, 69, 0x1e3535);
+            this.rect(x + 28, y - 105, 66, 61, glass);
+            this.rect(x + 60, y - 105, 2, 61, 0x1e3535);
+            this.rect(x + 28, y - 105, 66, 5, 0xffffff, .25);
+        }
+        this.door(x + w - 72, y);
+    }
+    door(x: number, y: number) {
+        this.rect(x - 4, y - 103, 62, 4, 0x1a2a2a);
+        this.rect(x, y - 99, 54, 99, 0x223b38);
+        this.rect(x + 6, y - 92, 42, 34, 0x2e4c48);
+        this.rect(x + 41, y - 48, 4, 4, 0xdbeaaa);
+        this.label(x + 2, y - 28, '[ E ]', 11, '#c4ed76');
+    }
+    newsstand(x: number, w: number) {
+        const y = this.ground(x + w / 2);
+        this.rect(x, y - 112, w, 112, 0x2f5f6b);
+        this.rect(x - 6, y - 140, w + 12, 10, 0x1f3a40);
+        for (let i = 0; i < w + 12; i += 16)
+            this.rect(x - 6 + i, y - 130, Math.min(16, w + 12 - i), 18, (i / 16) % 2 ? 0xf2efe2 : 0xc8463a);
+        this.label(x + w / 2, y - 162, 'NEWS', 16, '#f2efe2').setOrigin(.5, 0).setStroke('#1f3a40', 4);
+        const covers = [0xe3a51b, 0x4f8cc9, 0xd2402e, 0x7dbb68, 0xe8e0c8, 0x9a6ad0];
+        for (let r = 0; r < 2; r++)
+            for (let i = 0; i < 6; i++)
+                this.rect(x + 10 + i * 19, y - 100 + r * 30, 15, 22, covers[(i + r * 2) % covers.length]);
+        this.rect(x + 8, y - 40, w - 16, 6, 0x1f3a40);
+        this.label(x + w / 2 - 22, y - 28, '[ E ]', 11, '#c4ed76');
+    }
+    bank(x: number, w: number, cityName: string) {
+        const y = this.ground(x + w / 2);
+        this.rect(x, y - 190, w, 190, 0xd8d2c0);
+        this.g.fillStyle(0xc9c2ae);
+        this.g.fillTriangle(x - 12, y - 190, x + w / 2, y - 238, x + w + 12, y - 190);
+        this.rect(x - 12, y - 194, w + 24, 10, 0xb9b19b);
+        this.label(x + w / 2, y - 180, `${cityName.toUpperCase()} TRUST`, 12, '#5a5240').setOrigin(.5, 0);
+        this.label(x + w / 2, y - 222, '$', 18, '#8a7a4a').setOrigin(.5, 0);
+        for (let cx = x + 14; cx < x + w - 70; cx += 30) {
+            this.rect(cx, y - 160, 14, 150, 0xeee9da);
+            this.rect(cx - 3, y - 162, 20, 6, 0xb9b19b);
+        }
+        this.rect(x - 10, y - 10, w + 20, 10, 0xb9b19b);
+        this.door(x + w - 72, y - 10);
+    }
     propertyBuilding(asset: Property, x: number, width: number) {
         const owned = state.assets.includes(asset.id);
         const isHouse = asset.kind === 'house';
@@ -433,34 +442,95 @@ class World extends Phaser.Scene {
         const y = this.ground(x + width / 2);
         if (isHouse) {
             this.g.fillStyle(0x53463f);
-            this.g.fillTriangle(x - 10, y - 210, x + width / 2, y - 260, x + width + 10, y - 210);
-            this.rect(x + width - 45, y - 250, 15, 40, 0x765f52);
+            this.g.fillTriangle(x - 10, y - 210, x + width / 2, y - 262, x + width + 10, y - 210);
+            this.rect(x + width - 45, y - 252, 15, 40, 0x765f52);
         }
         else {
-            for (let dx = 15; dx < width - 15; dx += 20) {
+            for (let dx = 15; dx < width - 15; dx += 20)
                 this.rect(x + dx, y - 124, 20, 16, dx % 40 === 15 ? 0xc4ed76 : 0xe6e9c8);
-            }
         }
-        this.label(x + 20, y - 14, owned ? (isHouse ? 'HOME SWEET HOME' : `RENT +$${asset.rent} / VISIT`) : `$${asset.price.toLocaleString()} TO OWN`, 9, owned ? '#c4ed76' : '#e6e9c8');
+        this.label(x + 20, y - 14, owned ? (isHouse ? 'HOME SWEET HOME' : `RENT +$${asset.rent} / VISIT`) : `${money(asset.price)} TO OWN`, 9, owned ? '#c4ed76' : '#e6e9c8');
     }
-    update(_time: number, delta: number) {
-        if (state.screen !== 'city' || !this.person || modal)
+    spawnTraffic(theme: Theme) {
+        const rand = seeded(state.city * 31 + Date.now() % 1000);
+        [{ lane: 70, speed: -120, scale: 1.2 }, { lane: 116, speed: 170, scale: 1.5 }].forEach(({ lane, speed, scale }, i) => {
+            const g = this.add.graphics();
+            drawCar(g, 0, 0, theme === 'metro' ? 'taxi' : trafficIds[Math.floor(rand() * trafficIds.length)], scale);
+            const body = this.add.container(speed > 0 ? -200 - i * 500 : STREET_WIDTH + 200 + i * 300, 0, [g]);
+            body.scaleX = Math.sign(speed);
+            this.traffic.push({ body, speed, lane });
+        });
+    }
+    makePerson(x: number) {
+        const person = this.person = this.add.container(x, this.ground(x));
+        this.legs = [-4, 5].map(hip => {
+            const leg = this.add.graphics().setPosition(hip, -29);
+            leg.fillStyle(0x1c2a31);
+            leg.fillRect(-3.5, 0, 7, 29);
+            leg.fillStyle(0x10191e);
+            leg.fillRect(-3.5, 25, 9, 4);
+            return leg;
+        });
+        const art = this.torso = this.add.graphics();
+        art.fillStyle(0xc4ed76);
+        art.fillRect(-11, -53, 23, 27);
+        art.fillStyle(0x9fc85a);
+        art.fillRect(-11, -30, 23, 4);
+        art.fillStyle(0xd5ad87);
+        art.fillRect(-7, -69, 15, 16);
+        art.fillStyle(0x23373a);
+        art.fillRect(-8, -73, 17, 8);
+        art.fillRect(5, -70, 4, 6);
+        art.fillStyle(0xd5ad87);
+        art.fillRect(-15, -50, 5, 22);
+        art.fillRect(12, -50, 5, 22);
+        person.add([...this.legs, art]);
+        this.bubble = this.label(0, 0, ' E ', 12, '#14221a').setBackgroundColor('#c4ed76').setOrigin(.5).setVisible(false);
+        this.cameras.main.startFollow(person, true, .12, 1);
+        this.cameras.main.setFollowOffset(0, this.ground(x) - 310);
+    }
+    update(time: number, delta: number) {
+        const dt = Math.min(delta, 50) / 1000;
+        for (const cloud of this.clouds) {
+            cloud.x += 8 * dt;
+            if (cloud.x > 1450)
+                cloud.x = -160;
+        }
+        for (const car of this.traffic) {
+            car.body.x += car.speed * dt;
+            if (car.speed > 0 && car.body.x > STREET_WIDTH + 200)
+                car.body.x = -200;
+            if (car.speed < 0 && car.body.x < -200)
+                car.body.x = STREET_WIDTH + 200;
+            car.body.y = this.ground(car.body.x) + car.lane;
+        }
+        if (this.train) {
+            this.train.x += 230 * dt;
+            if (this.train.x > STREET_WIDTH + 200)
+                this.train.x = -1400;
+        }
+        const person = this.person;
+        if (state.screen !== 'city' || !person || modal)
             return;
         const left = this.cursors.left.isDown || this.keys.A.isDown, right = this.cursors.right.isDown || this.keys.D.isDown;
         const direction = Number(right) - Number(left);
-        this.person.x = Phaser.Math.Clamp(this.person.x + direction * 300 * Math.min(delta, 50) / 1000, 35, 1480);
-        this.person.y = this.ground(this.person.x);
-        this.cameras.main.setFollowOffset(0, this.person.y - 310);
-        this.walking += delta;
-        this.person.scaleX = direction || this.person.scaleX;
-        this.person.rotation = direction ? Math.sin(this.walking / 90) * .025 : 0;
-        state.x = this.person.x;
-        if (direction && Math.floor(_time / 500) !== Math.floor((_time - delta) / 500))
+        const speed = this.keys.SHIFT.isDown ? 480 : 300;
+        person.x = Phaser.Math.Clamp(person.x + direction * speed * dt, 35, STREET_WIDTH - 30);
+        person.y = this.ground(person.x);
+        this.cameras.main.setFollowOffset(0, person.y - 310);
+        this.walking += delta * (speed / 300);
+        person.scaleX = direction || person.scaleX;
+        const swing = direction ? Math.sin(this.walking / 80) * .45 : 0;
+        this.legs[0].rotation = swing;
+        this.legs[1].rotation = -swing;
+        this.torso.y = direction ? -Math.abs(Math.sin(this.walking / 80)) * 2 : 0;
+        state.x = person.x;
+        if (direction && Math.floor(time / 500) !== Math.floor((time - delta) / 500))
             save();
-        const shop = Math.abs(this.person.x - 365) < 85, dealer = Math.abs(this.person.x - 835) < 95;
-        const house = Math.abs(this.person.x - 615) < 60, business = Math.abs(this.person.x - 1120) < 75;
-        document.querySelector('#hint')!.textContent = shop ? 'E  ENTER CORNER MARKET · BUY LOW, SELL HIGH' : dealer ? 'E  ENTER MOTOR CO. · UPGRADE YOUR RIDE' : house ? 'E  ENTER HOUSE · BUY A HOME' : business ? 'E  ENTER BUSINESS · EARN RENT EACH CITY VISIT' : '← → / A D  WALK     E  ENTER     FREEWAY EXIT →';
-        if (this.person.x > 1390 && !this.exitLock) {
+        const spot = spotAt(person.x);
+        this.bubble.setVisible(!!spot).setPosition(person.x, person.y - 92);
+        document.querySelector('#hint')!.textContent = spot ? spot.hint : '← → / A D  WALK     SHIFT  RUN     E  ENTER     FREEWAY EXIT →';
+        if (person.x > EXIT_X && !this.exitLock) {
             this.exitLock = true;
             state.screen = 'map';
             save();
@@ -468,57 +538,117 @@ class World extends Phaser.Scene {
         }
     }
 }
+
+// ---------- Panels ----------
 function openShop() { modal = 'shop'; message = ''; renderShop(); }
 // Build the shop once; the 1s timer only patches text and disabled flags so
 // buttons are never replaced mid-click.
 function renderShop() {
-    panel(`<div class="eyebrow">${cities[state.city].name.toUpperCase()} / CORNER MARKET</div><h2>Make your next move.</h2><p><span id="market-phase"></span><br>Buy low, wait for demand, sell high. Prices also vary by city. <b>Shift + click</b> trades the maximum.</p><table class="market"><thead><tr><th>DRUG</th><th>PRICE</th><th>OWNED</th><th>TRADE 1 UNIT</th></tr></thead><tbody>${drugs.map(d => `<tr data-row="${d}"><td>${d}</td><td class="price"></td><td class="owned"></td><td><button data-drug="${d}" data-buy="true">BUY</button><button class="secondary" data-drug="${d}" data-buy="false">SELL</button></td></tr>`).join('')}</tbody></table><div class="status"></div><div class="actions"><button class="secondary" id="leave">BACK TO STREET →</button></div>`);
+    panel(`<div class="eyebrow">${cities[state.city].name.toUpperCase()} / CORNER MARKET</div><h2>Make your next move.</h2><p><span id="market-phase"></span><br>Buy low, wait for demand, sell high. Prices also vary by city — check the newsstand. <b>Shift + click</b> trades the maximum.</p><table class="market"><thead><tr><th>DRUG</th><th>PRICE</th><th>OWNED</th><th>TRADE 1 UNIT</th></tr></thead><tbody>${drugs.map(d => `<tr data-row="${d}"><td>${d}</td><td class="price"></td><td class="owned"></td><td><button data-drug="${d}" data-buy="true">BUY</button><button class="secondary" data-drug="${d}" data-buy="false">SELL</button></td></tr>`).join('')}</tbody></table><div class="status"></div><div class="actions"><button class="secondary" id="leave">BACK TO STREET →</button></div>`);
     document.querySelectorAll<HTMLButtonElement>('[data-drug]').forEach(b => b.addEventListener('click', (event) => {
         const d = b.dataset.drug as typeof drugs[number];
         const buy = b.dataset.buy === 'true';
         // One timestamp for the whole trade so the quoted price is the price charged.
         const now = Date.now();
         const unitPrice = price(state, d, now);
-        const quantity = event.shiftKey ? (buy ? Math.min(Math.floor(state.cash / unitPrice), vehicles[state.vehicle].cargoCapacity - cargo(state)) : state.inventory[d]) : 1;
+        const quantity = event.shiftKey ? (buy ? Math.min(Math.floor(state.cash / unitPrice), capacity(state) - cargo(state)) : state.inventory[d]) : 1;
         const cost = unitPrice * quantity;
         if (trade(state, d, buy, quantity, now)) {
-            message = `${buy ? 'Bought' : 'Sold'} ${quantity} ${d} for $${cost}.`;
+            message = `${buy ? 'Bought' : 'Sold'} ${quantity} ${d} for ${money(cost)}.`;
             save();
         }
         else
             message = 'Trade unavailable. Check cash and cargo.';
         updateShop();
     }));
-    document.querySelector('#leave')!.addEventListener('click', close);
+    on('#leave', close);
     updateShop();
 }
 function updateShop() {
     const now = Date.now();
     const seconds = 10 - Math.floor((now - state.marketEpoch) / 1000) % 10;
-    const high = Math.floor((now - state.marketEpoch) / 10000) % 2;
-    const full = cargo(state) >= vehicles[state.vehicle].cargoCapacity;
-    document.querySelector('#market-phase')!.textContent = `Market ${high ? 'HIGH · a good time to sell' : 'LOW · a good time to buy'} · changes in ${seconds}s.`;
+    const high = marketHigh(state, now);
+    const full = cargo(state) >= capacity(state);
+    const phase = document.querySelector('#market-phase')!;
+    phase.textContent = `Market ${high ? 'HIGH · a good time to sell' : 'LOW · a good time to buy'} · changes in ${seconds}s.`;
+    phase.className = high ? 'phase-high' : 'phase-low';
     for (const d of drugs) {
         const row = document.querySelector(`[data-row="${d}"]`)!;
         const unitPrice = price(state, d, now);
-        row.querySelector('.price')!.textContent = `$${unitPrice}`;
+        row.querySelector('.price')!.textContent = money(unitPrice);
         row.querySelector('.owned')!.textContent = String(state.inventory[d]);
         row.querySelector<HTMLButtonElement>('[data-buy="true"]')!.disabled = state.cash < unitPrice || full;
         row.querySelector<HTMLButtonElement>('[data-buy="false"]')!.disabled = !state.inventory[d];
     }
-    document.querySelector('#overlay .status')!.textContent = message || `$${state.cash.toLocaleString()} CASH · ${cargo(state)} / ${vehicles[state.vehicle].cargoCapacity} CARGO`;
+    document.querySelector('#overlay .status')!.textContent = message || `${money(state.cash)} CASH · ${cargo(state)} / ${capacity(state)} CARGO`;
+}
+// Market intel: base (LOW) prices in every open city plus the next stop.
+function openNews() {
+    modal = 'news';
+    const open = cities.map((_, i) => i).filter(i => state.unlocked.includes(i));
+    const next = Math.max(...state.unlocked) + 1;
+    const rows = next < cities.length ? [...open, next] : open;
+    const best = drugs.map((_, d) => {
+        const prices = open.map(i => state.markets[i][d]);
+        return { min: Math.min(...prices), max: Math.max(...prices) };
+    });
+    let tip = 'Only one city is open. Time the market: buy on LOW, sell on HIGH for 2.4× the price.';
+    if (open.length > 1) {
+        const pick = drugs.map((d, di) => {
+            const buyAt = open.reduce((a, b) => state.markets[b][di] < state.markets[a][di] ? b : a);
+            const sellAt = open.reduce((a, b) => state.markets[b][di] > state.markets[a][di] ? b : a);
+            return { d, buyAt, sellAt, gain: state.markets[sellAt][di] / state.markets[buyAt][di] - 1 };
+        }).sort((a, b) => b.gain - a.gain)[0];
+        tip = `Best haul: buy ${pick.d} in ${cities[pick.buyAt].name}, sell in ${cities[pick.sellAt].name} for +${Math.round(pick.gain * 100)}% — more if you sell on HIGH.`;
+    }
+    panel(`<div class="eyebrow">${cities[state.city].name.toUpperCase()} / NEWSSTAND</div><h2>The Coast to Coast Ticker</h2><p>Street prices on a LOW market. Green is the cheapest open city, amber the richest buyer.</p>
+        <table class="market ticker"><thead><tr><th>CITY</th>${drugs.map(d => `<th>${d.toUpperCase()}</th>`).join('')}</tr></thead><tbody>${rows.map(i => `<tr class="${i === state.city ? 'here' : ''} ${state.unlocked.includes(i) ? '' : 'locked'}"><td>${cities[i].name}${i === state.city ? ' ◂' : ''}${state.unlocked.includes(i) ? '' : ' · LOCKED'}</td>${drugs.map((_, d) => {
+        const p = state.markets[i][d], o = state.unlocked.includes(i);
+        return `<td class="${o && open.length > 1 && p === best[d].min ? 'best-buy' : o && open.length > 1 && p === best[d].max ? 'best-sell' : ''}">${money(p)}</td>`;
+    }).join('')}</tr>`).join('')}</tbody></table>
+        <div class="status">${tip}</div><div class="actions"><button class="secondary" id="leave">BACK TO STREET →</button></div>`);
+    on('#leave', close);
+}
+function openBank(note = '') {
+    modal = 'bank';
+    const interest = interestFor(state);
+    const branch = `${cities[state.city].name.toUpperCase()} TRUST`;
+    panel(`<div class="eyebrow">${cities[state.city].name.toUpperCase()} / ${branch}</div><h2>Let your money work.</h2>
+        <div class="vehicle"><strong>${money(state.bank)}</strong><p>In the vault · your next city visit pays <b>${money(interest)}</b> interest (${bankRate * 100}% per visit, up to ${money(bankInterestCap)}).</p></div>
+        <p>Banked money grows each time you arrive in a city, but you can't trade or buy with it until you withdraw. Every branch shares one account.</p>
+        <div class="actions"><button data-bank="deposit" data-amount="100" ${state.cash < 100 ? 'disabled' : ''}>DEPOSIT $100</button><button data-bank="deposit" data-amount="all" ${state.cash < 1 ? 'disabled' : ''}>DEPOSIT ALL</button><button class="secondary" data-bank="withdraw" data-amount="100" ${state.bank < 100 ? 'disabled' : ''}>WITHDRAW $100</button><button class="secondary" data-bank="withdraw" data-amount="all" ${state.bank < 1 ? 'disabled' : ''}>WITHDRAW ALL</button></div>
+        <div class="status">${note || `${money(state.cash)} CASH ON HAND`}</div><div class="actions"><button class="secondary" id="leave">BACK TO STREET →</button></div>`);
+    document.querySelectorAll<HTMLButtonElement>('[data-bank]').forEach(b => b.addEventListener('click', () => {
+        const into = b.dataset.bank === 'deposit';
+        const amount = b.dataset.amount === 'all' ? Math.floor(into ? state.cash : state.bank) : 100;
+        if ((into ? deposit : withdraw)(state, amount)) {
+            save();
+            openBank(`${into ? 'Deposited' : 'Withdrew'} ${money(amount)}.`);
+        }
+    }));
+    on('#leave', close);
+}
+function elapsed(ms: number) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 function openDealer() {
     modal = 'dealer';
     const v = vehicles[state.city + 1], done = state.completed.includes(state.city);
-    panel(`<div class="eyebrow">${cities[state.city].name.toUpperCase()} / MOTOR CO.</div><h2>A better ride. A bigger run.</h2><p>Keep $${workingCash(state)} in working cash after purchase for your next trade.</p><div class="vehicle"><strong>${v.name}</strong><p>${v.cargoCapacity} cargo units · $${v.price.toLocaleString()}</p></div><p>${done ? 'You already own this ride. Keep trading or head to the freeway.' : state.city < cities.length - 1 ? `Buy this ride to complete ${cities[state.city].name} and unlock ${cities[state.city + 1].name}.` : `Buy the ${v.name} to complete the coast to coast run.`}</p><div class="status">${done ? 'CITY COMPLETED ✓' : state.cash < v.price + workingCash(state) ? `$${(v.price + workingCash(state) - state.cash).toLocaleString()} more needed. Trade low → high. Keep $${workingCash(state)} working cash.` : `$${state.cash.toLocaleString()} AVAILABLE`}</div><div class="actions"><button id="purchase" ${done || state.cash < v.price + workingCash(state) ? 'disabled' : ''}>BUY ${v.name.toUpperCase()}</button><button class="secondary" id="leave">BACK TO STREET</button></div>`);
-    document.querySelector('#leave')!.addEventListener('click', close);
-    document.querySelector('#purchase')!.addEventListener('click', () => {
-        if (purchase(state)) {
-            save();
-            panel(`<div class="eyebrow">CITY COMPLETE ✓</div><h1>${state.city === cities.length - 1 ? 'Coast to coast. Conquered.' : 'Keys in hand.'}</h1><p>${v.name} purchased. Cargo upgraded to ${v.cargoCapacity} units.<br>${state.city === cities.length - 1 ? `You completed all ${cities.length} cities. Keep playing and trading.` : `${cities[state.city + 1].name} is now unlocked.`}<br>Walk right to the freeway to return to the map.</p><button id="done">BACK TO STREET →</button>`);
-            document.querySelector('#done')!.addEventListener('click', close);
-        }
+    const need = v.price + workingCash(state);
+    const last = state.city === cities.length - 1;
+    panel(`<div class="eyebrow">${cities[state.city].name.toUpperCase()} / MOTOR CO.</div><h2>A better ride. A bigger run.</h2><p>Keep ${money(workingCash(state))} in working cash after purchase for your next trade.</p><div class="vehicle"><strong>${v.name}</strong><p>${v.cargoCapacity} cargo units (+${Math.max(0, v.cargoCapacity - capacity(state))}) · ${money(v.price)}</p></div><p>${done ? 'You already own this ride. Keep trading or head to the freeway.' : last ? `Buy the ${v.name} to complete the coast to coast run.` : `Buy this ride to complete ${cities[state.city].name} and unlock ${cities[state.city + 1].name}.`}</p><div class="status">${done ? 'CITY COMPLETED ✓' : state.cash < need ? `${money(need - state.cash)} more needed. Trade low → high${state.bank ? ', or withdraw from the bank' : ''}.` : `${money(state.cash)} AVAILABLE`}</div><div class="actions"><button id="purchase" ${done || state.cash < need ? 'disabled' : ''}>BUY ${v.name.toUpperCase()}</button><button class="secondary" id="leave">BACK TO STREET</button></div>`);
+    on('#leave', close);
+    on('#purchase', () => {
+        if (!purchase(state))
+            return;
+        save();
+        game.scene.start('world');
+        if (last)
+            panel(`<div class="eyebrow">RUN COMPLETE ✓</div><h1>Coast to coast.<br>Conquered.</h1><p>${v.name} purchased. You crossed all ${cities.length} cities.</p><div class="vehicle"><strong>${elapsed((state.finishedAt ?? Date.now()) - state.startedAt)}</strong><p>Run time · net worth ${money(netWorth(state))}</p></div><p>Keep trading, collect rent, or start a new run from the menu and beat your time.</p><button id="done">BACK TO STREET →</button>`);
+        else
+            panel(`<div class="eyebrow">CITY COMPLETE ✓</div><h1>Keys in hand.</h1><p>${v.name} purchased. Cargo upgraded to ${v.cargoCapacity} units.<br>${cities[state.city + 1].name} is now unlocked.<br>Walk right to the freeway to return to the map.</p><button id="done">BACK TO STREET →</button>`);
+        on('#done', close);
     });
 }
 function openProperty(kind: Property['kind']) {
@@ -529,13 +659,13 @@ function openProperty(kind: Property['kind']) {
     const canBuy = state.cash >= asset.price + reserve;
     panel(`<div class="eyebrow">${cities[state.city].name.toUpperCase()} / ${kind.toUpperCase()}</div>
         <h2>${asset.name}</h2>
-        <div class="vehicle"><strong>${owned ? 'Owned by you' : `$${asset.price.toLocaleString()}`}</strong>
+        <div class="vehicle"><strong>${owned ? 'Owned by you' : money(asset.price)}</strong>
         <p>${kind === 'business' ? `Pays $${asset.rent} rent each time you enter ${cities[state.city].name} from the USA map.` : `Your own home in ${cities[state.city].name}.`}</p></div>
-        <p>${kind === 'business' ? 'Rent arrives automatically on your next city visit. Your first payment comes after you leave and return.' : 'House ownership is saved. Homes are a place to call your own and do not pay rent.'}</p>
-        <div class="status">${owned ? 'OWNERSHIP SAVED ✓' : canBuy ? `$${state.cash.toLocaleString()} AVAILABLE · KEEP $${reserve} WORKING CASH` : `$${(asset.price + reserve - state.cash).toLocaleString()} MORE NEEDED · KEEP $${reserve} WORKING CASH`}</div>
+        <p>${kind === 'business' ? 'Rent arrives automatically on your next city visit. Your first payment comes after you leave and return.' : 'House ownership is saved and counts toward your net worth.'}</p>
+        <div class="status">${owned ? 'OWNERSHIP SAVED ✓' : canBuy ? `${money(state.cash)} AVAILABLE · KEEP ${money(reserve)} WORKING CASH` : `${money(asset.price + reserve - state.cash)} MORE NEEDED · KEEP ${money(reserve)} WORKING CASH`}</div>
         <div class="actions"><button id="buy-property" ${owned || !canBuy ? 'disabled' : ''}>${owned ? 'ALREADY OWNED' : `BUY ${kind.toUpperCase()}`}</button><button class="secondary" id="leave">BACK TO STREET</button></div>`);
-    document.querySelector('#leave')!.addEventListener('click', close);
-    document.querySelector('#buy-property')!.addEventListener('click', () => {
+    on('#leave', close);
+    on('#buy-property', () => {
         if (!purchaseProperty(state, asset.id))
             return;
         save();
@@ -544,7 +674,7 @@ function openProperty(kind: Property['kind']) {
         openProperty(kind);
     });
 }
-const game = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', width: 1100, height: 620, backgroundColor: '#19343e', pixelArt: true, scene: [World], scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, input: { keyboard: true } });
+const game = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', width: 1100, height: 620, backgroundColor: '#19343e', scene: [World], scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, input: { keyboard: true } });
 document.querySelector('#menu')!.addEventListener('click', menu);
 document.querySelector('.brand')!.addEventListener('click', e => { e.preventDefault(); menu(); });
 setInterval(() => {

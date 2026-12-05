@@ -8,7 +8,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 # Copy project configuration and source code
-COPY tsconfig.json index.html ./
+COPY tsconfig.json vite.config.ts index.html ./
 COPY src/ ./src/
 
 # Run tests and production build

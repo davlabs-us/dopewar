@@ -1,77 +1,89 @@
 # Drug Wars — Coast to Coast Run
 
-A small desktop browser prototype built with TypeScript, Phaser, and Vite. No backend or account required.
+A desktop browser trading game built with TypeScript, Phaser, and Vite. No backend or account required. All art is drawn in code, so there are no image assets.
 
-## Development & Local Build
+## Play it
 
 ```sh
 npm install
 npm run dev
 ```
 
-Run tests and create production build:
+Open the URL Vite prints. Other options:
 
-```sh
-npm test
-npm run build
-npm run preview
-```
+- **Production build:** `npm run build && npm run preview`
+- **Docker:** `docker compose up --build`, then open `http://localhost:8080`
+- **Prebuilt container:** CI publishes `ghcr.io/davlabs-us/dopewar:latest` on every push to `main`: `docker run -p 8080:80 ghcr.io/davlabs-us/dopewar:latest`
+- **Download a build:** every CI run uploads a `dopewar-web` artifact (the `dist` folder). Unzip it and serve it with any static server, for example `npx serve dopewar-web`.
 
-## Docker Container
+## How to play
 
-Build and run using Docker Compose:
+Click an unlocked city on the USA map to hit its street. Walk with **A/D** or **← →**, hold **Shift** to run, and press **E** at a door. **Escape** closes a panel or opens the menu. Walk right past the freeway sign to return to the map.
 
-```sh
-docker compose up --build
-```
+The market flips between LOW and HIGH every ten seconds; HIGH pays 2.4× the LOW price. Base prices also rise along the route, so carrying cargo east pays too. **Shift-click** Buy or Sell to trade the maximum. Each unit takes one cargo slot.
 
-Or using Docker directly:
+Buying the local ride at the **Motor Co.** completes the city and unlocks the next stop. Dealerships and property sellers make you keep some working cash after a purchase: at least $100, or the cheapest LOW price in the next city if that's higher. A full run takes about 7–9 minutes. Finishing shows your run time and net worth.
 
-```sh
-docker build -t dope-war .
-docker run -d -p 8080:80 --name dope-war-game dope-war
-```
+## The route
 
-Open `http://localhost:8080` in your browser.
+| # | City | Ride sold here | Price | Cargo | Highway out |
+| ---: | --- | --- | ---: | ---: | --- |
+| — | *start* | Rusty hatchback | — | 16 | |
+| 1 | Portland | Subaru | $650 | 24 | I-5 |
+| 2 | San Francisco | Tesla | $1,200 | 32 | I-5 |
+| 3 | Los Angeles | BMW M3 | $1,800 | 40 | I-15 |
+| 4 | Las Vegas | Ford Mustang | $2,400 | 48 | I-15 |
+| 5 | Salt Lake City | Jeep Wrangler | $3,000 | 56 | I-80 |
+| 6 | Denver | F-150 Raptor | $3,700 | 64 | I-76 / I-80 |
+| 7 | Chicago | Cadillac CT5 | $4,500 | 72 | I-90 |
+| 8 | Washington DC | Range Rover | $5,400 | 80 | I-95 |
+| 9 | New York City | Porsche 911 | $6,500 | 90 | finish |
 
-## Play
+Each street has its own scenery: Mt Hood and pines, a red suspension bridge over the bay, an LA sunset with palms, the Las Vegas strip at night, Wasatch peaks, the Rockies, Chicago's lakefront with an elevated train, the Capitol dome and the monument in DC, and an art-deco spire with water towers in New York. Backgrounds scroll in parallax, clouds drift, and traffic drives by. Your own car is parked at the kerb, and the dealership window shows the next ride.
 
-Choose **Explore the map**, then click Portland. Walk with **A/D** or **Left/Right**. Press **E** near the market, dealership, house, or business door. **Escape** closes an interaction or opens the menu. Walk right past the freeway sign to return to the map; the menu does not teleport you out of a city.
+## Buildings on every street
 
-The market changes every ten seconds. Buy during LOW demand and sell during HIGH demand, or carry goods between cities. Shift-click Buy or Sell to trade the maximum quantity. Each unit occupies one cargo slot. The starter hatchback holds 16 units; Subaru, Tesla, and BMW M3 expand capacity to 24, 36, and 48. Dealerships require at least $100 (or the next city’s cheapest low-market unit price, if higher) to remain as working cash after purchase. Buying the local vehicle completes the city and unlocks the next stop. All six cities remain playable after completion. The expanded run is balanced for roughly four to six minutes, depending on trades and walking.
+| Building | What it does |
+| --- | --- |
+| **Corner Market** | Buy and sell. The panel shows the LOW/HIGH phase and a countdown. |
+| **Newsstand** | A price ticker for every open city plus the next stop, with the cheapest seller and best buyer highlighted and a "best haul" tip. |
+| **House** | An owned home. No income, but it counts toward net worth. |
+| **City Trust (bank)** | Deposit and withdraw. Banked money earns **2% per city visit, up to $250**. Every branch shares one account. |
+| **Motor Co.** | Buy the next ride. |
+| **Business** | Pays rent each time you enter the city from the map. |
 
-The route continues **Portland → San Francisco → Los Angeles → Salt Lake City, Utah → Chicago, Illinois → New York City, New York**. New rides are the **Jeep Wrangler** ($2,800 / 60 cargo), **Cadillac CT5** ($4,200 / 72 cargo), and **Porsche 911** ($6,200 / 90 cargo). Buying the BMW M3 now unlocks Salt Lake City; purchasing the Porsche in New York completes the run. Salt Lake City has snowy mountains, Chicago has a lakefront skyline and elevated rail, and New York has water towers, fire escapes, and yellow taxis.
+A *visit* is choosing a city on the map. Reloading, continuing a street, or opening a building doesn't count.
 
-Existing three-city saves migrate automatically, preserving cash, inventory, purchased vehicles, location, and original market prices. A previously completed Los Angeles save unlocks Salt Lake City without requiring a reset.
-
-Progress autosaves to browser localStorage after trades, purchases, travel, and periodically while walking. Reload restores the map or city and position. **Menu → New run** resets progress after confirmation. A browser blocking storage still permits play but cannot persist the run. Health is decorative.
-
-## Houses and businesses
-
-Every street includes two additional buildings: a roofed **HOUSE** between the market and dealership, and an awning-fronted **BUSINESS** between the dealership and freeway. Walk to a door and press **E** to inspect the price and buy. Ownership signs update after purchase, and ownership is included in your existing autosave. These purchases are optional and do not unlock cities or change cargo.
-
-Houses are owned homes; they do not pay rent. Businesses automatically pay a small amount **once per visit when you select their city from the map**. The first payment is on the next visit after buying. Leaving and returning to the same city counts as another visit. Reloading, continuing an in-progress street, and entering buildings do not count as new visits. A rent notification and HUD cash update appear on arrival.
-
-| City | House price | Business | Business price | Rent per city visit |
+| City | House | Business | Business price | Rent per visit |
 | --- | ---: | --- | ---: | ---: |
 | Portland | $900 | Rose City Cafe | $700 | $40 |
 | San Francisco | $1,400 | Bay Laundromat | $1,000 | $55 |
 | Los Angeles | $1,800 | Sunset Diner | $1,300 | $70 |
+| Las Vegas | $2,000 | Neon Arcade | $1,500 | $80 |
 | Salt Lake City | $2,200 | Wasatch Books | $1,700 | $90 |
+| Denver | $2,600 | Mile High Bikes | $1,950 | $105 |
 | Chicago | $3,000 | Windy City Pizza | $2,200 | $120 |
+| Washington DC | $3,500 | Capitol Coffee | $2,500 | $135 |
 | New York City | $4,000 | Empire Deli | $2,800 | $150 |
 
-Property purchases retain the same working-cash reserve as vehicles. Existing saves continue to work, with properties initially unowned.
+## Saves
+
+Progress autosaves to browser localStorage after trades, purchases, bank moves, and travel, and periodically while walking. **Menu → New run** resets it after confirmation.
+
+Saves from the earlier six-city (and three-city) versions upgrade automatically. Cash, cargo, the car you own, properties, and original market prices are kept. Las Vegas, Denver, and Washington DC slot into the route, and any stop already passed by the car you own counts as completed.
 
 ## Code
 
-- `src/data.ts`: six cities, drug names, vehicles, and properties.
-- `src/economy.ts`: state, cargo, market prices, trades, purchases, save validation.
-- `src/main.ts`: Phaser map/street rendering and HTML interactions.
-- `src/style.css`: application shell and shop/menu panels.
+| File | Role |
+| --- | --- |
+| `src/data.ts` | Cities (theme, sky, map position), vehicles, properties, bank rate |
+| `src/economy.ts` | Game rules with no rendering code: state, trades, purchases, bank, rent, net worth, save checks and upgrades |
+| `src/mapData.ts` | US outline, lakes, state lines, interstates, route legs (latitude/longitude) |
+| `src/scenery.ts` | Sky, parallax landmarks and skylines per theme, trees, clouds |
+| `src/cars.ts` | Side-view car art for every vehicle, plus taxis |
+| `src/main.ts` | Phaser scene (map and street), interaction spots, HTML panels |
+| `src/style.css` | App shell and panel styles |
 
-City prices are randomized once per new run and saved. A shared timed demand multiplier allows earning cash before intercity travel is unlocked. All art is drawn with Phaser primitives; no external art assets or runtime art downloads are needed. Google fonts are optional, with local fallbacks. Vehicles and properties share a basic asset data shape, with their own cargo or rent fields.
+`npm test` (Node 22.18+) covers trading, the upgrade chain, a full-route pacing check, property and rent, bank interest, net worth, save checks, and upgrading old saves. `npm run build` type-checks and bundles. GitHub Actions runs both on every push and pull request.
 
-Run `npm test` with Node 22.18+ for a small set of economy, progression, and save validation, property purchase, and visit rent checks. Run `npm run build` for TypeScript and bundling validation.
-
-Deliberately omitted: combat, police, NPC systems, jumping, audio, mobile controls, accounts, cloud saves.
+Deliberately left out: combat, police, NPC systems, jumping, audio, mobile controls, accounts, cloud saves.
