@@ -216,7 +216,9 @@ class World extends Phaser.Scene {
             const { x, y } = project(town.at);
             this.g.fillStyle(0xb7c7b5, .8);
             this.g.fillCircle(x, y, 2.5);
-            this.label(x + 5, y - 5, town.name.toUpperCase(), 8, '#9fb5a5').setAlpha(.75);
+            const text = this.label(x + 5, y - 5, town.name.toUpperCase(), 8, '#9fb5a5').setAlpha(.75);
+            if (town.side === 'left')
+                text.setPosition(x - 5 - text.width, y - 5);
         }
         this.label(45, 32, 'THE COAST TO COAST RUN', 12, '#c4ed76');
         this.label(45, 57, 'Choose your next stop.', 26);

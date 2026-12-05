@@ -116,12 +116,26 @@ export const routes: { highway: string; path: LatLon[] }[] = [
     { highway: '95', path: [[38.9, -77.03], [39.29, -76.61], [39.95, -75.16], [40.71, -74.01]] }
 ];
 
-export const towns: { name: string; at: LatLon }[] = [
+// side: 'left' puts the label left of the dot where the default (upper right) would collide.
+export const towns: { name: string; at: LatLon; side?: 'left' }[] = [
     { name: 'Albuquerque', at: [35.08, -106.65] },
     { name: 'Seattle', at: [47.6, -122.3] },
     { name: 'Phoenix', at: [33.45, -112.07] },
     { name: 'Dallas', at: [32.78, -96.8] }, { name: 'Houston', at: [29.76, -95.37] },
-    { name: 'Kansas City', at: [39.1, -94.58] }, { name: 'Minneapolis', at: [44.98, -93.27] },
+    { name: 'Kansas City', side: 'left', at: [39.1, -94.58] }, { name: 'Minneapolis', at: [44.98, -93.27] },
     { name: 'Atlanta', at: [33.75, -84.39] }, { name: 'Miami', at: [25.77, -80.19] },
-    { name: 'Boston', at: [42.36, -71.06] }
+    { name: 'Boston', at: [42.36, -71.06] },
+    { name: 'Spokane', at: [47.66, -117.4] }, { name: 'Boise', at: [43.6, -116.2] },
+    { name: 'Reno', side: 'left', at: [39.53, -119.81] }, { name: 'San Diego', at: [32.7, -117.15] },
+    { name: 'Tucson', at: [32.2, -110.9] }, { name: 'El Paso', at: [31.8, -106.5] },
+    { name: 'Billings', at: [45.78, -108.5] }, { name: 'Rapid City', at: [44.08, -103.23] },
+    { name: 'Sioux Falls', at: [43.55, -96.73] }, { name: 'Omaha', at: [41.26, -95.94] },
+    { name: 'Oklahoma City', at: [35.47, -97.5] }, { name: 'San Antonio', side: 'left', at: [29.4, -98.5] },
+    { name: 'New Orleans', at: [30.0, -90.1] }, { name: 'Memphis', at: [35.15, -90.05] },
+    { name: 'St. Louis', at: [38.63, -90.2] }, { name: 'Nashville', at: [36.16, -86.78] },
+    { name: 'Milwaukee', at: [43.04, -87.91] },
+    { name: 'Detroit', at: [42.33, -83.05] }, { name: 'Pittsburgh', at: [40.44, -80.0] },
+    { name: 'Buffalo', at: [42.9, -78.9] }, { name: 'Charlotte', at: [35.23, -80.84] },
+    { name: 'Jacksonville', at: [30.33, -81.66] }, { name: 'Tampa', at: [27.95, -82.46] },
+    { name: 'Duluth', at: [46.78, -92.1] }, { name: 'Cheyenne', at: [41.14, -104.82] }
 ];
