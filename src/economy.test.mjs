@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     fresh, trade, cargo, purchase, valid, price, restore, workingCash, purchaseProperty, visitCity,
-    deposit, withdraw, interestFor, netWorth, fixedMarkets
+    deposit, withdraw, interestFor, netWorth, fixedMarkets, rest, saleBonus, restMs
 } from './economy.ts';
 import { vehicles, cities, properties, bankInterestCap } from './data.ts';
 
@@ -286,4 +286,25 @@ test('finished version 2 save stays finished with its original time', () => {
     assert.equal(s.completed.length, cities.length);
     assert.equal(s.finishedAt, 500);
     assert.equal(restore(v2Save({ markets: v2Save().markets.slice(0, 6) })), null);
+});
+
+test('an evening at home makes sales in that city pay 10% more for a minute', () => {
+    const s = fresh(0);
+    s.inventory.Marijuana = 3;
+    const unit = price(s, 'Marijuana', 0);
+    rest(s, 0);
+    assert.equal(saleBonus(s, 1000), 1.1);
+    assert.equal(trade(s, 'Marijuana', false, 1, 0), true);
+    assert.equal(s.cash, 1500 + Math.round(unit * 1.1));
+    // Buying is unaffected, the bonus stays in that city, and it wears off.
+    const cash = s.cash;
+    assert.equal(trade(s, 'Marijuana', true, 1, 0), true);
+    assert.equal(s.cash, cash - unit);
+    s.city = 1;
+    assert.equal(saleBonus(s, 1000), 1);
+    s.city = 0;
+    assert.equal(saleBonus(s, restMs), 1);
+    assert.ok(restore(JSON.parse(JSON.stringify(s))));
+    s.rested = { city: 99, until: 5 };
+    assert.equal(valid(s), false);
 });

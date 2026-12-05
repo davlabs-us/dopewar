@@ -15,6 +15,8 @@ export interface State {
     x: number;
     startedAt: number;
     finishedAt: number | null;
+    // Set by an evening at home: sales in that city pay a bonus until `until`.
+    rested?: { city: number; until: number };
 }
 export interface Visit { rent: number; interest: number; }
 // Base prices rise along the route, so carrying cargo east pays as well as timing the market.
@@ -43,6 +45,13 @@ export function workingCash(s: State) {
     const destination = Math.min(s.city + 1, cities.length - 1);
     return Math.max(100, Math.min(...s.markets[destination]));
 }
+// An evening at home leaves you well rested: sales in that city pay 10% more for a minute.
+export const restBonus = 1.1;
+export const restMs = 60_000;
+export function rest(s: State, now = Date.now()) { s.rested = { city: s.city, until: now + restMs }; }
+export function saleBonus(s: State, now = Date.now()) {
+    return s.rested && s.rested.city === s.city && now < s.rested.until ? restBonus : 1;
+}
 export function trade(s: State, d: Drug, buy: boolean, quantity = 1, now = Date.now()) {
     if (!Number.isInteger(quantity) || quantity < 1)
         return false;
@@ -56,7 +65,7 @@ export function trade(s: State, d: Drug, buy: boolean, quantity = 1, now = Date.
     else {
         if (s.inventory[d] < quantity)
             return false;
-        s.cash += cost;
+        s.cash += Math.round(cost * saleBonus(s, now));
         s.inventory[d] -= quantity;
     }
     return true;
@@ -133,6 +142,7 @@ export function valid(s: unknown): s is State {
         && a.markets.every(m => Array.isArray(m) && m.length === drugs.length && m.every(p => Number.isFinite(p) && p > 0))
         && Number.isFinite(a.marketEpoch) && Number.isFinite(a.x) && (a.screen === 'map' || a.screen === 'city')
         && Number.isFinite(a.startedAt) && (a.finishedAt === null || Number.isFinite(a.finishedAt))
+        && (a.rested === undefined || (cityIndex(a.rested?.city) && Number.isFinite(a.rested?.until)))
         && cargo(a) <= vehicles[a.vehicle].cargoCapacity;
 }
 // Older saves used shorter routes. For each save version: where its cities sit on

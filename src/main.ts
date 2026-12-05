@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import './style.css';
 import { cities, drugs, vehicles, properties, bankRate, bankInterestCap, type Property, type Theme } from './data.ts';
 import { project, usOutline, canada, mexico, lakes, stateLines, interstates, routes, towns, type LatLon } from './mapData.ts';
-import { fresh, restore, cargo, capacity, price, marketHigh, trade, purchase, purchaseProperty, visitCity, workingCash, deposit, withdraw, interestFor, netWorth, type State } from './economy.ts';
+import { fresh, restore, cargo, capacity, price, marketHigh, trade, purchase, purchaseProperty, visitCity, workingCash, deposit, withdraw, interestFor, netWorth, rest, saleBonus, type State } from './economy.ts';
 import { drawCar, trafficIds } from './cars.ts';
 import { drawRoom, residents, FLOOR_Y, DOOR, type Label, type Resident } from './interiors.ts';
 import { drawShop, workers, WORKER_X, WORKER_Y } from './shops.ts';
@@ -107,6 +107,9 @@ class World extends Phaser.Scene {
     personScale = 1;
     residentX = 0;
     resident: { say: Phaser.GameObjects.Text; line: number; who: Resident } | null = null;
+    // An evening at home happens once per time you walk in; `busy` freezes the player while it plays.
+    evening = false;
+    busy = false;
     constructor() { super('world'); }
     create() {
         this.person = null;
@@ -122,6 +125,8 @@ class World extends Phaser.Scene {
                 const at = this.indoorSpot(this.person.x);
                 if (at === 'door')
                     this.leaveRoom();
+                else if (at === 'talk' && inside === 'house' && !this.evening)
+                    this.spendEvening();
                 else if (at === 'talk')
                     this.talk();
                 return;
@@ -133,6 +138,8 @@ class World extends Phaser.Scene {
         this.input.keyboard!.on('keydown-ESC', () => modal ? close() : menu());
         this.personScale = 1;
         this.resident = null;
+        this.evening = false;
+        this.busy = false;
         if (state.screen !== 'city')
             inside = null;
         if (showroom)
@@ -498,6 +505,50 @@ class World extends Phaser.Scene {
         this.resident.line = line ?? (this.resident.line + 1) % lines.length;
         this.resident.say.setText(lines[this.resident.line]);
     }
+    // Fade to black: step up beside the resident, hearts float up, the lights go
+    // down, a "Later that evening" card, then the room comes back and you are rested.
+    spendEvening() {
+        const person = this.person!, room = this.resident!, who = room.who;
+        this.busy = true;
+        this.evening = true;
+        this.bubble.setVisible(false);
+        room.say.setVisible(false);
+        const spot = this.residentX - who.width * 1.6 / 2 - 34;
+        person.scaleX = this.personScale;
+        this.tweens.add({
+            targets: person, x: spot, duration: 700, ease: 'Sine.easeInOut',
+            onUpdate: () => { this.walking += 16; const swing = Math.sin(this.walking / 80) * .45; this.legs[0].rotation = swing; this.legs[1].rotation = -swing; },
+            onComplete: () => {
+                this.legs.forEach(l => l.rotation = 0);
+                const between = (spot + this.residentX) / 2;
+                for (let i = 0; i < 12; i++) {
+                    const heart = this.add.graphics().setDepth(2).setPosition(between + Phaser.Math.Between(-30, 30), FLOOR_Y - 120);
+                    heart.fillStyle(i % 3 ? 0xff6fa0 : 0xe03a5a);
+                    heart.fillCircle(-5, -3, 6);
+                    heart.fillCircle(5, -3, 6);
+                    heart.fillTriangle(-10.6, -1, 10.6, -1, 0, 12);
+                    heart.setScale(.6).setAlpha(0);
+                    this.tweens.add({
+                        targets: heart, delay: i * 110, duration: 1500, ease: 'Sine.easeOut',
+                        y: FLOOR_Y - 230 - Phaser.Math.Between(0, 90), x: heart.x + Phaser.Math.Between(-60, 60),
+                        scale: 1.3, alpha: { from: 1, to: 0 }
+                    });
+                }
+                const shade = this.add.rectangle(0, 0, 1100, 620, 0x05080a).setOrigin(0).setDepth(3).setAlpha(0);
+                const card = this.label(550, 300, 'Later that evening…', 34, '#f4f1e2').setOrigin(.5).setDepth(4).setAlpha(0);
+                this.tweens.add({ targets: shade, alpha: 1, duration: 1200, delay: 1000 });
+                this.tweens.add({ targets: card, alpha: 1, duration: 600, delay: 2200, hold: 1300, yoyo: true });
+                this.time.delayedCall(4900, () => {
+                    rest(state);
+                    save();
+                    room.say.setText(who.after ?? who.lines[0]).setVisible(true);
+                    this.tweens.add({ targets: shade, alpha: 0, duration: 900, onComplete: () => { shade.destroy(); card.destroy(); } });
+                    this.busy = false;
+                    toast(`WELL-RESTED · SALES IN ${cities[state.city].name.toUpperCase()} PAY +10% FOR 60s`);
+                });
+            }
+        });
+    }
     leaveRoom() {
         const door = layout.find(b => b.id === inside)!;
         inside = null;
@@ -731,7 +782,7 @@ class World extends Phaser.Scene {
                 this.train.x = -1400;
         }
         const person = this.person;
-        if (state.screen !== 'city' || !person || modal)
+        if (state.screen !== 'city' || !person || modal || this.busy)
             return;
         const left = this.cursors.left.isDown || this.keys.A.isDown, right = this.cursors.right.isDown || this.keys.D.isDown;
         const direction = Number(right) - Number(left);
@@ -749,7 +800,7 @@ class World extends Phaser.Scene {
         if (inside) {
             const at = this.indoorSpot(person.x);
             this.bubble.setVisible(!!at).setPosition(person.x, person.y - 92 * this.personScale);
-            document.querySelector('#hint')!.textContent = at === 'door' ? 'E  BACK TO THE STREET' : at === 'talk' ? `E  TALK TO ${this.resident!.who.name.toUpperCase()}` : '← → / A D  WALK     E AT THE DOOR  LEAVE';
+            document.querySelector('#hint')!.textContent = at === 'door' ? 'E  BACK TO THE STREET' : at === 'talk' ? `E  ${inside === 'house' && !this.evening ? 'SPEND THE EVENING WITH' : 'TALK TO'} ${this.resident!.who.name.toUpperCase()}` : '← → / A D  WALK     E AT THE DOOR  LEAVE';
             return;
         }
         state.x = person.x;
@@ -782,9 +833,9 @@ function renderShop() {
         const now = Date.now();
         const unitPrice = price(state, d, now);
         const quantity = event.shiftKey ? (buy ? Math.min(Math.floor(state.cash / unitPrice), capacity(state) - cargo(state)) : state.inventory[d]) : 1;
-        const cost = unitPrice * quantity;
+        const cost = buy ? unitPrice * quantity : Math.round(unitPrice * quantity * saleBonus(state, now));
         if (trade(state, d, buy, quantity, now)) {
-            message = `${buy ? 'Bought' : 'Sold'} ${quantity} ${d} for ${money(cost)}.`;
+            message = `${buy ? 'Bought' : 'Sold'} ${quantity} ${d} for ${money(cost)}${!buy && saleBonus(state, now) > 1 ? ' (well-rested +10%)' : ''}.`;
             save();
         }
         else
@@ -800,7 +851,8 @@ function updateShop() {
     const high = marketHigh(state, now);
     const full = cargo(state) >= capacity(state);
     const phase = document.querySelector('#market-phase')!;
-    phase.textContent = `Market ${high ? 'HIGH · a good time to sell' : 'LOW · a good time to buy'} · changes in ${seconds}s.`;
+    const rested = saleBonus(state, now) > 1 ? ` WELL-RESTED: sales pay +10% for ${Math.ceil((state.rested!.until - now) / 1000)}s.` : '';
+    phase.textContent = `Market ${high ? 'HIGH · a good time to sell' : 'LOW · a good time to buy'} · changes in ${seconds}s.${rested}`;
     phase.className = high ? 'phase-high' : 'phase-low';
     for (const d of drugs) {
         const row = document.querySelector(`[data-row="${d}"]`)!;

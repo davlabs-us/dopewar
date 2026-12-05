@@ -76,6 +76,8 @@ Every house has its own interior, a window onto the city, and someone who lives 
 | Washington DC | Georgetown study with bookshelves, the flag, and the Capitol dome | Senator Pat, with a briefcase |
 | New York City | Brick loft with a wall bike and stock-ticker monitors | Chad, in the finance vest |
 
+The first time you press **E** next to the resident on a visit, you spend the evening together instead: hearts, the lights go down, *Later that evening…*, and the room fades back in with a new line from them. You leave **well-rested**, so sales in that city pay **10% more for 60 seconds** (the market panel shows the countdown).
+
 ### Inside your businesses
 
 Owned businesses open onto their own shop, with the city outside the window and someone behind the counter who runs it for you.

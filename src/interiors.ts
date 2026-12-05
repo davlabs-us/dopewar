@@ -657,11 +657,13 @@ export function plaid(p: Painter, x: number, y: number, w: number, h: number) {
         p.r(x, y + j, w, 2, 0x111111, .55);
 }
 
-export interface Resident { name: string; lines: string[]; width: number; draw(g: G, x: number, y: number): void }
+// `after` is what a house resident says once you have spent the evening together.
+export interface Resident { name: string; lines: string[]; after?: string; width: number; draw(g: G, x: number, y: number): void }
 const S = 1.6;
 export const residents: Record<Theme, Resident> = {
     pines: {
         name: 'Jo', width: 70,
+        after: 'Well. That beat splitting firewood.',
         lines: ['Hey, you made it! The wood stove is going.', 'Split two cords of firewood this morning. Before coffee.', 'Farmers market at nine. I need more flannel.'],
         draw(g, x, y) {
             const p = painter(g, x, y, S);
@@ -679,6 +681,7 @@ export const residents: Record<Theme, Resident> = {
     },
     hills: {
         name: 'Dale', width: 70,
+        after: 'Mm. Now that is how you come home, sweetheart.',
         lines: ['Welcome home, sweetheart. Boots by the door.', 'I polished the leather couch. And the vest. And the cap.', 'Brunch in the Castro on Sunday. You are coming.'],
         draw(g, x, y) {
             const p = painter(g, x, y, S);
@@ -700,6 +703,7 @@ export const residents: Record<Theme, Resident> = {
     },
     palms: {
         name: 'Skye', width: 70,
+        after: 'Not posting that one. Some things are just for us.',
         lines: ['Omg hi! Say hi to my followers!', 'Green juice? Kale, celery, and pure intention.', 'The ring light stays on. Always.'],
         draw(g, x, y) {
             const p = painter(g, x, y, S);
@@ -713,6 +717,7 @@ export const residents: Record<Theme, Resident> = {
     },
     neon: {
         name: 'The King', width: 80,
+        after: 'Uh-huh-huh. Thank you very, very much.',
         lines: ['Thank you. Thank you very much.', 'Welcome to the Heartbreak Hotel, baby.', 'Rehearsal is at midnight. The show is at two.'],
         draw(g, x, y) {
             const p = painter(g, x, y, S);
@@ -734,6 +739,7 @@ export const residents: Record<Theme, Resident> = {
     },
     peaks: {
         name: 'The Sister Wives', width: 240,
+        after: 'What a lovely evening. Breakfast is at seven. Four kinds of pancakes.',
         lines: ['Welcome home! We made funeral potatoes.', 'Four casseroles in the oven. One from each of us.', 'Jell-O is in the fridge: lime, cherry, orange, and grape.'],
         draw(g, x, y) {
             const wives = [
@@ -752,6 +758,7 @@ export const residents: Record<Theme, Resident> = {
     },
     rockies: {
         name: 'Kai', width: 80,
+        after: 'Dude. Better than fresh powder.',
         lines: ['Dude! Fresh powder at Breckenridge.', 'Up I-70 tomorrow? Traffic is only like four hours.', 'Cocoa is on the stove. Extra marshmallows.'],
         draw(g, x, y) {
             const p = painter(g, x, y, S);
@@ -769,6 +776,7 @@ export const residents: Record<Theme, Resident> = {
     },
     lake: {
         name: 'Simone', width: 70,
+        after: 'Mm. Stay for coffee in the morning?',
         lines: ['There you are. The lake looked gorgeous tonight.', 'I saved you a slice of deep dish. Do not tell anyone.', 'Jazz at the Green Mill later? I will wear the red one.'],
         draw(g, x, y) {
             const p = painter(g, x, y, S);
@@ -785,6 +793,7 @@ export const residents: Record<Theme, Resident> = {
     },
     texas: {
         name: 'Hank', width: 80,
+        after: 'Well, partner. Reckon you can stay the night.',
         lines: ['Howdy, partner. Boots off the cowhide.', 'Brisket has been smokin\' since four in the mornin\'.', 'Everything is bigger in Texas. Except the parking spots.'],
         draw(g, x, y) {
             const p = painter(g, x, y, S);
@@ -803,6 +812,7 @@ export const residents: Record<Theme, Resident> = {
     },
     beach: {
         name: 'Rosa', width: 80,
+        after: 'Ay, I needed that. Now sit down and eat something.',
         lines: ['Ay, there you are! Sit, eat. You are too skinny.', 'Cafecito? It is strong. Like me.', 'Salsa night at the club. Do not wait up.'],
         draw(g, x, y) {
             const p = painter(g, x, y, S);
@@ -818,6 +828,7 @@ export const residents: Record<Theme, Resident> = {
     },
     capitol: {
         name: 'Senator Pat', width: 80,
+        after: 'That stays off the record.',
         lines: ['I will be brief. I am never brief.', 'Off the record? Everything in this house is off the record.', 'Vote early. Vote for me.'],
         draw(g, x, y) {
             const p = painter(g, x, y, S);
@@ -833,6 +844,7 @@ export const residents: Record<Theme, Resident> = {
     },
     metro: {
         name: 'Chad', width: 70,
+        after: 'Bro. That was bullish.',
         lines: ['Bro. The market is up. I think.', 'This vest? It is basically a business suit.', 'Rent here is six grand. For the closet.'],
         draw(g, x, y) {
             const p = painter(g, x, y, S);
