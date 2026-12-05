@@ -53,10 +53,28 @@ Each street has its own scenery: Mt Hood and pines, a red suspension bridge over
 | --- | --- |
 | **Corner Market** | Buy and sell. The panel shows the LOW/HIGH phase and a countdown. |
 | **Newsstand** | A price ticker for every open city plus the next stop, with the cheapest seller and best buyer highlighted and a "best haul" tip. |
-| **House** | An owned home. No income, but it counts toward net worth. |
+| **House** | Buy it, then press **E** at the door to go inside. No income, but it counts toward net worth. |
 | **City Trust (bank)** | Deposit and withdraw. Banked money earns **2% per city visit, up to $250**. Every branch shares one account. |
 | **Motor Co.** | Buy the next ride. |
 | **Business** | Pays rent each time you enter the city from the map. |
+
+### Inside your houses
+
+Every house has its own interior, a window onto the city, and someone who lives there. Walk up and press **E** to chat (each resident has a few lines), and press **E** at the door to step back onto the street.
+
+| City | Room | Who lives there |
+| --- | --- | --- |
+| Portland | Log cabin with a wood stove and a view of Mt Hood | Jo, a lumberjack in flannel with an axe |
+| San Francisco | Victorian parlour with a disco ball, a pride flag, and the Golden Gate outside | Dale, in a leather cap, vest, and chaps |
+| Los Angeles | Glass-walled hills loft with a ring light and a GOOD VIBES sign | Skye, an influencer with a green juice |
+| Las Vegas | Velvet lounge with casino carpet, a slot machine, and a LUCKY sign | The King, in a white jumpsuit and cape |
+| Salt Lake City | Family home with a quilt, casseroles, and four colours of Jell-O | The Sister Wives, all four of them |
+| Denver | A-frame ski chalet with a stone fireplace and crossed skis | Kai, a snowboarder in goggles |
+| Chicago | High-rise apartment with a grand piano and the skyline at dusk | Simone, in a red dress and gold hoops |
+| Dallas | Ranch house with a longhorn skull, a lone star, and a cowhide rug | Hank, a cowboy with a lasso |
+| Miami | Pink and mint deco condo with a flamingo and the ocean outside | Rosa, in a sun hat with a cafecito |
+| Washington DC | Georgetown study with bookshelves, the flag, and the Capitol dome | Senator Pat, with a briefcase |
+| New York City | Brick loft with a wall bike and stock-ticker monitors | Chad, in the finance vest |
 
 A *visit* is choosing a city on the map. Reloading, continuing a street, or opening a building doesn't count.
 
@@ -89,6 +107,7 @@ Saves from earlier versions (nine, six, and three cities) upgrade automatically.
 | `src/mapData.ts` | US outline, lakes, state lines, interstates, route legs (latitude/longitude) |
 | `src/scenery.ts` | Sky, parallax landmarks and skylines per theme, trees, clouds |
 | `src/cars.ts` | Side-view car art for every vehicle, plus taxis |
+| `src/interiors.ts` | House interiors and the residents who live in them |
 | `src/main.ts` | Phaser scene (map and street), interaction spots, HTML panels |
 | `src/style.css` | App shell and panel styles |
 
