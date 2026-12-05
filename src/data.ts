@@ -23,12 +23,12 @@ export const vehicles: Vehicle[] = [
     { id: 'porsche', name: 'Porsche 911', price: 6200, cargoCapacity: 90, city: 5 }
 ];
 export const cities = [
-    { name: 'Portland', state: 'OREGON', tag: 'PINE TREES. SMALL DEALS. BIG PLANS.', color: 0x8db9a0, sky: 0x9ab6b3, mapX: 232, mapY: 183 },
-    { name: 'San Francisco', state: 'CALIFORNIA', tag: 'NEW HILLS. HIGHER STAKES.', color: 0xe1ad7d, sky: 0xb3cad0, mapX: 190, mapY: 290 },
-    { name: 'Los Angeles', state: 'CALIFORNIA', tag: 'SUNSHINE AT THE END OF THE ROAD.', color: 0xe7c782, sky: 0xdec69f, mapX: 253, mapY: 372 },
-    { name: 'Salt Lake City', state: 'UTAH', tag: 'MOUNTAIN AIR. OPEN ROADS.', color: 0xc3a77b, sky: 0xc1d1d6, mapX: 385, mapY: 245 },
-    { name: 'Chicago', state: 'ILLINOIS', tag: 'LAKEFRONT LIGHTS. BIG CITY DEALS.', color: 0x8ba5c4, sky: 0x9fb9cc, mapX: 675, mapY: 222 },
-    { name: 'New York City', state: 'NEW YORK', tag: 'TALL BUILDINGS. THE FINAL STOP.', color: 0xe8ba54, sky: 0xc3b6b3, mapX: 857, mapY: 229 }
+    { name: 'Portland', state: 'OREGON', tag: 'PINE TREES. SMALL DEALS. BIG PLANS.', color: 0x8db9a0, sky: 0x9ab6b3, lat: 45.52, lon: -122.68 },
+    { name: 'San Francisco', state: 'CALIFORNIA', tag: 'NEW HILLS. HIGHER STAKES.', color: 0xe1ad7d, sky: 0xb3cad0, lat: 37.77, lon: -122.42 },
+    { name: 'Los Angeles', state: 'CALIFORNIA', tag: 'SUNSHINE AT THE END OF THE ROAD.', color: 0xe7c782, sky: 0xdec69f, lat: 34.05, lon: -118.25 },
+    { name: 'Salt Lake City', state: 'UTAH', tag: 'MOUNTAIN AIR. OPEN ROADS.', color: 0xc3a77b, sky: 0xc1d1d6, lat: 40.76, lon: -111.89 },
+    { name: 'Chicago', state: 'ILLINOIS', tag: 'LAKEFRONT LIGHTS. BIG CITY DEALS.', color: 0x8ba5c4, sky: 0x9fb9cc, lat: 41.88, lon: -87.63 },
+    { name: 'New York City', state: 'NEW YORK', tag: 'TALL BUILDINGS. THE FINAL STOP.', color: 0xe8ba54, sky: 0xc3b6b3, lat: 40.71, lon: -74.01 }
 ];
 const houseNames = ['Pine Street Home', 'Sunset Row House', 'Palm Grove Home', 'Mountain View Home', 'Lakefront Home', 'Brooklyn Brownstone'];
 const businessNames = ['Rose City Cafe', 'Bay Laundromat', 'Sunset Diner', 'Wasatch Books', 'Windy City Pizza', 'Empire Deli'];
