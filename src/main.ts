@@ -4,7 +4,8 @@ import { cities, drugs, vehicles, properties, bankRate, bankInterestCap, type Pr
 import { project, usOutline, canada, mexico, lakes, stateLines, interstates, routes, towns, type LatLon } from './mapData.ts';
 import { fresh, restore, cargo, capacity, price, marketHigh, trade, purchase, purchaseProperty, visitCity, workingCash, deposit, withdraw, interestFor, netWorth, type State } from './economy.ts';
 import { drawCar, trafficIds } from './cars.ts';
-import { drawRoom, residents, FLOOR_Y, DOOR, type Label } from './interiors.ts';
+import { drawRoom, residents, FLOOR_Y, DOOR, type Label, type Resident } from './interiors.ts';
+import { drawShop, workers, WORKER_X, WORKER_Y } from './shops.ts';
 import { STREET_WIDTH, FAR_FACTOR, MID_FACTOR, groundAt, night, seeded, drawSky, drawCloud, drawFar, drawSkyline, drawTree, treeKind } from './scenery.ts';
 
 const key = 'drug-wars-v1';
@@ -38,11 +39,14 @@ function panel(content: string) { overlay.className = 'active'; overlay.innerHTM
 function on(selector: string, handler: (event: MouseEvent) => void) { document.querySelector(selector)?.addEventListener('click', e => handler(e as MouseEvent)); }
 // Where the car sits on the map after driving to a city it cannot enter yet.
 let mapCar: number | null = null;
-// True while the player is inside their house in the current city (not saved).
-let inside = false;
-const houseHere = () => properties.find(p => p.city === state.city && p.kind === 'house')!;
-const ownsHouse = () => state.assets.includes(houseHere().id);
-function enterHouse() { inside = true; close(); game.scene.start('world'); }
+// Which owned building in the current city the player is standing in (not saved).
+let inside: Property['kind'] | null = null;
+const propertyHere = (kind: Property['kind']) => properties.find(p => p.city === state.city && p.kind === kind)!;
+const owns = (kind: Property['kind']) => state.assets.includes(propertyHere(kind).id);
+const occupantOf = (kind: Property['kind']) => (kind === 'house' ? residents : workers)[cities[state.city].theme];
+function enterRoom(kind: Property['kind']) { inside = kind; close(); game.scene.start('world'); }
+// A just-bought car waiting for its showroom reveal, and what to show after it.
+let showroom: { vehicle: number; then: () => void } | null = null;
 let toastTimer: ReturnType<typeof setTimeout>;
 function toast(text: string) {
     let notice = document.querySelector<HTMLDivElement>('#toast');
@@ -63,7 +67,7 @@ function menu() {
     on('#reset', () => {
         panel('<h2>Start a new run?</h2><p>This replaces your saved cash, bank balance, cargo, and city progress.</p><div class="actions"><button id="yes">START FRESH</button><button class="secondary" id="no">KEEP MY RUN</button></div>');
         on('#no', menu);
-        on('#yes', () => { state = fresh(); mapCar = null; inside = false; save(); close(); game.scene.start('world'); });
+        on('#yes', () => { state = fresh(); mapCar = null; inside = null; showroom = null; save(); close(); game.scene.start('world'); });
     });
 }
 
@@ -80,8 +84,8 @@ const layout: { id: SpotId; x: number; w: number; hint: string }[] = [
 const spotAt = (x: number) => layout.find(b => Math.abs(x - (b.x + b.w / 2)) < b.w / 2 + 10);
 const FREEWAY_X = 1860, EXIT_X = 1905;
 const openers: Record<SpotId, () => void> = {
-    market: () => openShop(), news: () => openNews(), house: () => ownsHouse() ? enterHouse() : openProperty('house'),
-    bank: () => openBank(), dealer: () => openDealer(), business: () => openProperty('business')
+    market: () => openShop(), news: () => openNews(), house: () => owns('house') ? enterRoom('house') : openProperty('house'),
+    bank: () => openBank(), dealer: () => openDealer(), business: () => owns('business') ? enterRoom('business') : openProperty('business')
 };
 
 interface Mover { body: Phaser.GameObjects.Container; speed: number; lane: number }
@@ -102,7 +106,7 @@ class World extends Phaser.Scene {
     // People are drawn larger indoors.
     personScale = 1;
     residentX = 0;
-    resident: { say: Phaser.GameObjects.Text; line: number } | null = null;
+    resident: { say: Phaser.GameObjects.Text; line: number; who: Resident } | null = null;
     constructor() { super('world'); }
     create() {
         this.person = null;
@@ -117,7 +121,7 @@ class World extends Phaser.Scene {
             if (inside) {
                 const at = this.indoorSpot(this.person.x);
                 if (at === 'door')
-                    this.leaveHouse();
+                    this.leaveRoom();
                 else if (at === 'talk')
                     this.talk();
                 return;
@@ -130,9 +134,11 @@ class World extends Phaser.Scene {
         this.personScale = 1;
         this.resident = null;
         if (state.screen !== 'city')
-            inside = false;
-        if (state.screen === 'city' && inside)
-            this.house();
+            inside = null;
+        if (showroom)
+            this.reveal(showroom.vehicle);
+        else if (state.screen === 'city' && inside)
+            this.room(inside);
         else if (state.screen === 'city')
             this.city();
         else
@@ -354,9 +360,97 @@ class World extends Phaser.Scene {
     // ---------- City street ----------
     ground(x: number) { return inside ? FLOOR_Y : groundAt(this.theme, x); }
 
-    // ---------- Inside your house ----------
-    house() {
-        const c = cities[state.city], resident = residents[c.theme];
+    // ---------- New car reveal ----------
+    // The car rolls into a spotlit showroom, the camera flashes, then its name and
+    // stats appear. E, Space, or a click skips; it also ends on its own.
+    reveal(index: number) {
+        const v = vehicles[index], c = cities[state.city], previous = vehicles[index - 1];
+        const final = index === vehicles.length - 1;
+        this.cameras.main.setBounds(0, 0, 1100, 620);
+        const g = this.g = this.add.graphics();
+        const top = Phaser.Display.Color.ValueToColor(0x0b1418), bottom = Phaser.Display.Color.ValueToColor(c.color).darken(55);
+        for (let i = 0; i < 40; i++) {
+            const k = Phaser.Display.Color.Interpolate.ColorWithColor(top, bottom, 39, i);
+            g.fillStyle(Phaser.Display.Color.GetColor(k.r, k.g, k.b));
+            g.fillRect(0, i * 11, 1100, 12);
+        }
+        this.label(550, 150, final ? 'THE FINAL RIDE' : 'NEW RIDE', 120, '#ffffff').setOrigin(.5).setAlpha(.05);
+        g.fillStyle(0x0d171b);
+        g.fillRect(0, 440, 1100, 180);
+        for (let y = 450; y < 620; y += 18)
+            g.fillStyle(0xffffff, .03).fillRect(0, y, 1100, 1);
+        g.fillStyle(0x1c2c31);
+        g.fillEllipse(550, 470, 620, 80);
+        g.lineStyle(3, 0xc4ed76, .5);
+        g.strokeEllipse(550, 470, 620, 80);
+        const beams = this.add.graphics().setAlpha(0);
+        for (const x of [280, 550, 820]) {
+            beams.fillStyle(0xfff6d8, .07);
+            beams.fillTriangle(x - 20, 0, x + 20, 0, 550 + (x - 550) * .3 + 200, 470);
+            beams.fillTriangle(x - 20, 0, x + 20, 0, 550 + (x - 550) * .3 - 200, 470);
+            beams.fillStyle(0xfff6d8, .9);
+            beams.fillRect(x - 22, 0, 44, 8);
+        }
+        this.tweens.add({ targets: beams, alpha: 1, duration: 500, delay: 150 });
+        // The car and its reflection in the glossy floor.
+        // Wheels touch down 10.5 car units below the axle line drawCar is given.
+        const scale = 5.6, axle = 470 - 10.5 * scale;
+        const car = this.add.graphics(), shine = this.add.graphics().setAlpha(.16);
+        drawCar(car, 0, 0, v.id, scale);
+        drawCar(shine, 0, 0, v.id, scale);
+        car.setPosition(-360, axle);
+        shine.setPosition(-360, 470 + 10.5 * scale).setScale(1, -1);
+        const lights = this.add.graphics().setAlpha(0);
+        lights.fillStyle(0xfff3b0, .35);
+        lights.fillCircle(0, 0, 34);
+        lights.fillStyle(0xfff3b0, .6);
+        lights.fillCircle(0, 0, 14);
+        const eyebrow = this.label(550, 70, `${c.name.toUpperCase()} MOTOR CO. · ${final ? 'THE FINAL RIDE' : 'NEW RIDE'}`, 14, '#c4ed76').setOrigin(.5).setAlpha(0);
+        const name = this.label(550, 112, v.name, 58, '#f4f1e2').setOrigin(.5).setAlpha(0).setStroke('#0b1418', 6);
+        const stats = this.label(550, 176, `CARGO ${previous.cargoCapacity} → ${v.cargoCapacity}   ·   ${money(v.price)}`, 18, '#f4f1e2').setOrigin(.5).setAlpha(0);
+        const prompt = this.label(550, 585, 'PRESS E, SPACE, OR CLICK TO CONTINUE', 12, '#93aaa4').setOrigin(.5).setAlpha(0);
+        this.tweens.add({
+            targets: [car, shine], x: 550, duration: 1500, delay: 300, ease: 'Cubic.easeOut',
+            onComplete: () => {
+                this.cameras.main.flash(260, 255, 255, 255);
+                this.cameras.main.shake(160, .004);
+                this.tweens.add({ targets: car, y: axle + 6, duration: 110, yoyo: true, ease: 'Sine.easeOut' });
+                lights.setPosition(550 + 21 * scale, axle - 8 * scale);
+                this.tweens.add({ targets: lights, alpha: 1, duration: 250, yoyo: true, hold: 500, repeat: 1 });
+                this.tweens.add({ targets: eyebrow, alpha: 1, duration: 300 });
+                this.tweens.add({ targets: name, alpha: 1, y: 106, duration: 450, delay: 120, ease: 'Back.easeOut' });
+                this.tweens.add({ targets: stats, alpha: 1, duration: 400, delay: 350 });
+                this.tweens.add({ targets: prompt, alpha: 1, duration: 500, delay: 1200, yoyo: true, repeat: -1, hold: 600 });
+                for (let i = 0; i < 14; i++) {
+                    const a = i / 14 * Math.PI * 2;
+                    const spark = this.add.rectangle(550, axle - 30, 5, 5, i % 2 ? 0xc4ed76 : 0xfff3b0).setAngle(45);
+                    this.tweens.add({ targets: spark, x: 550 + Math.cos(a) * 260, y: axle - 30 + Math.sin(a) * 120, alpha: 0, angle: 225, duration: 900, ease: 'Cubic.easeOut' });
+                }
+            }
+        });
+        let finished = false;
+        const finish = () => {
+            if (finished || !showroom)
+                return;
+            finished = true;
+            const then = showroom.then;
+            showroom = null;
+            this.scene.restart();
+            then();
+        };
+        this.time.delayedCall(6500, finish);
+        // Ignore input for a moment so the click that bought the car doesn't skip it.
+        this.time.delayedCall(600, () => {
+            this.input.keyboard!.on('keydown-E', finish);
+            this.input.keyboard!.on('keydown-SPACE', finish);
+            this.input.on('pointerdown', finish);
+        });
+        document.querySelector('#hint')!.textContent = 'E / SPACE / CLICK  CONTINUE';
+    }
+
+    // ---------- Inside a house or business you own ----------
+    room(kind: Property['kind']) {
+        const c = cities[state.city], resident = occupantOf(kind), shop = kind === 'business';
         this.theme = c.theme;
         this.cameras.main.setBounds(0, 0, 1100, 620);
         this.g = this.add.graphics();
@@ -365,18 +459,25 @@ class World extends Phaser.Scene {
             if (glow)
                 t.setShadow(0, 0, glow, 14, true, true);
         };
-        drawRoom(this.g, c.theme, label);
-        this.residentX = c.theme === 'peaks' ? 800 : 780;
-        const art = this.add.graphics();
+        // A shop's worker stands behind the counter, which is drawn over them.
+        const front = this.add.graphics().setDepth(.5);
+        if (shop)
+            drawShop(this.g, front, c.theme, label);
+        else
+            drawRoom(this.g, c.theme, label);
+        this.residentX = shop ? WORKER_X : c.theme === 'peaks' ? 800 : 780;
+        const standY = shop ? WORKER_Y : FLOOR_Y;
+        const art = this.add.graphics().setDepth(.25);
         resident.draw(art, 0, 0);
-        art.setPosition(this.residentX, FLOOR_Y);
+        art.setPosition(this.residentX, standY);
         // A gentle idle bob so the room feels lived in.
-        this.tweens.add({ targets: art, y: FLOOR_Y - 3, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-        const say = this.label(this.residentX, FLOOR_Y - 165, '', 14, '#14221a').setBackgroundColor('#f4f1e2').setPadding(10, 6, 10, 6).setOrigin(.5, 1).setWordWrapWidth(330);
-        this.resident = { say, line: 0 };
+        this.tweens.add({ targets: art, y: standY - 3, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        const say = this.label(this.residentX, standY - 165, '', 14, '#14221a').setBackgroundColor('#f4f1e2').setPadding(10, 6, 10, 6).setOrigin(.5, 1).setWordWrapWidth(330).setDepth(.75);
+        this.resident = { say, line: 0, who: resident };
         this.talk(0);
-        const title = this.label(30, 26, houseHere().name.toUpperCase(), 26, '#f4f1e2');
-        const sub = this.label(32, 62, `${c.name.toUpperCase()} · ${resident.name.toUpperCase()} LIVES HERE`, 11, '#c4ed76');
+        const asset = propertyHere(kind);
+        const title = this.label(30, 26, asset.name.toUpperCase(), 26, '#f4f1e2');
+        const sub = this.label(32, 62, shop ? `${c.name.toUpperCase()} · ${resident.name.toUpperCase()} RUNS IT · RENT +${money(asset.rent)} A VISIT` : `${c.name.toUpperCase()} · ${resident.name.toUpperCase()} LIVES HERE`, 11, '#c4ed76');
         this.add.rectangle(18, 18, Math.max(title.width, sub.width) + 28, 66, 0x14221a, .85).setOrigin(0).setDepth(1);
         title.setDepth(2);
         sub.setDepth(2);
@@ -388,18 +489,18 @@ class World extends Phaser.Scene {
     indoorSpot(x: number): 'door' | 'talk' | null {
         if (x < DOOR.x + DOOR.w + 40)
             return 'door';
-        return Math.abs(x - this.residentX) < residents[this.theme].width * 1.6 / 2 + 70 ? 'talk' : null;
+        return this.resident && Math.abs(x - this.residentX) < this.resident.who.width * 1.6 / 2 + 70 ? 'talk' : null;
     }
     talk(line?: number) {
         if (!this.resident)
             return;
-        const lines = residents[this.theme].lines;
+        const lines = this.resident.who.lines;
         this.resident.line = line ?? (this.resident.line + 1) % lines.length;
         this.resident.say.setText(lines[this.resident.line]);
     }
-    leaveHouse() {
-        inside = false;
-        const door = layout.find(b => b.id === 'house')!;
+    leaveRoom() {
+        const door = layout.find(b => b.id === inside)!;
+        inside = null;
         state.x = door.x + door.w / 2;
         save();
         this.scene.restart();
@@ -582,7 +683,7 @@ class World extends Phaser.Scene {
         });
     }
     makePerson(x: number) {
-        const person = this.person = this.add.container(x, this.ground(x)).setScale(this.personScale);
+        const person = this.person = this.add.container(x, this.ground(x)).setScale(this.personScale).setDepth(.9);
         this.legs = [-4, 5].map(hip => {
             const leg = this.add.graphics().setPosition(hip, -29);
             leg.fillStyle(0x1c2a31);
@@ -605,7 +706,7 @@ class World extends Phaser.Scene {
         art.fillRect(-15, -50, 5, 22);
         art.fillRect(12, -50, 5, 22);
         person.add([...this.legs, art]);
-        this.bubble = this.label(0, 0, ' E ', 12, '#14221a').setBackgroundColor('#c4ed76').setOrigin(.5).setVisible(false);
+        this.bubble = this.label(0, 0, ' E ', 12, '#14221a').setBackgroundColor('#c4ed76').setOrigin(.5).setVisible(false).setDepth(.9);
         this.cameras.main.startFollow(person, true, .12, 1);
         this.cameras.main.setFollowOffset(0, this.ground(x) - 310);
     }
@@ -648,7 +749,7 @@ class World extends Phaser.Scene {
         if (inside) {
             const at = this.indoorSpot(person.x);
             this.bubble.setVisible(!!at).setPosition(person.x, person.y - 92 * this.personScale);
-            document.querySelector('#hint')!.textContent = at === 'door' ? 'E  LEAVE THE HOUSE' : at === 'talk' ? `E  TALK TO ${residents[this.theme].name.toUpperCase()}` : '← → / A D  WALK     E AT THE DOOR  LEAVE';
+            document.querySelector('#hint')!.textContent = at === 'door' ? 'E  BACK TO THE STREET' : at === 'talk' ? `E  TALK TO ${this.resident!.who.name.toUpperCase()}` : '← → / A D  WALK     E AT THE DOOR  LEAVE';
             return;
         }
         state.x = person.x;
@@ -656,7 +757,8 @@ class World extends Phaser.Scene {
             save();
         const spot = spotAt(person.x);
         this.bubble.setVisible(!!spot).setPosition(person.x, person.y - 92);
-        const hint = spot?.id === 'house' && ownsHouse() ? `E  GO INSIDE · SAY HI TO ${residents[this.theme].name.toUpperCase()}` : spot?.hint;
+        const kind = spot?.id === 'house' || spot?.id === 'business' ? spot.id : null;
+        const hint = kind && owns(kind) ? `E  GO INSIDE · SAY HI TO ${occupantOf(kind).name.toUpperCase()}` : spot?.hint;
         document.querySelector('#hint')!.textContent = hint ?? '← → / A D  WALK     SHIFT  RUN     E  ENTER     FREEWAY EXIT →';
         if (person.x > EXIT_X && !this.exitLock) {
             this.exitLock = true;
@@ -771,13 +873,18 @@ function openDealer() {
         if (!purchase(state))
             return;
         save();
+        close();
+        showroom = { vehicle: state.vehicle, then: () => { modal = 'dealer'; keys(); } };
         game.scene.start('world');
+    });
+    // The keys-in-hand panel, shown once the showroom reveal ends.
+    function keys() {
         if (last)
             panel(`<div class="eyebrow">RUN COMPLETE ✓</div><h1>Coast to coast.<br>Conquered.</h1><p>${v.name} purchased. You crossed all ${cities.length} cities.</p><div class="vehicle"><strong>${elapsed((state.finishedAt ?? Date.now()) - state.startedAt)}</strong><p>Run time · net worth ${money(netWorth(state))}</p></div><p>Keep trading, collect rent, or start a new run from the menu and beat your time.</p><button id="done">BACK TO STREET →</button>`);
         else
             panel(`<div class="eyebrow">CITY COMPLETE ✓</div><h1>Keys in hand.</h1><p>${v.name} purchased. Cargo upgraded to ${v.cargoCapacity} units.<br>${cities[state.city + 1].name} is now unlocked.<br>Walk right to the freeway to return to the map.</p><button id="done">BACK TO STREET →</button>`);
         on('#done', close);
-    });
+    }
 }
 function openProperty(kind: Property['kind']) {
     modal = 'property';
@@ -788,12 +895,12 @@ function openProperty(kind: Property['kind']) {
     panel(`<div class="eyebrow">${cities[state.city].name.toUpperCase()} / ${kind.toUpperCase()}</div>
         <h2>${asset.name}</h2>
         <div class="vehicle"><strong>${owned ? 'Owned by you' : money(asset.price)}</strong>
-        <p>${kind === 'business' ? `Pays $${asset.rent} rent each time you enter ${cities[state.city].name} from the USA map.` : `Your own home in ${cities[state.city].name}. ${residents[cities[state.city].theme].name} lives here and will be glad to see you.`}</p></div>
+        <p>${kind === 'business' ? `Pays $${asset.rent} rent each time you enter ${cities[state.city].name} from the USA map. ${occupantOf('business').name} runs it for you.` : `Your own home in ${cities[state.city].name}. ${occupantOf('house').name} lives here and will be glad to see you.`}</p></div>
         <p>${kind === 'business' ? 'Rent arrives automatically on your next city visit. Your first payment comes after you leave and return.' : 'House ownership is saved and counts toward your net worth.'}</p>
         <div class="status">${owned ? 'OWNERSHIP SAVED ✓' : canBuy ? `${money(state.cash)} AVAILABLE · KEEP ${money(reserve)} WORKING CASH` : `${money(asset.price + reserve - state.cash)} MORE NEEDED · KEEP ${money(reserve)} WORKING CASH`}</div>
-        <div class="actions">${owned && kind === 'house' ? '<button id="go-inside">GO INSIDE →</button>' : `<button id="buy-property" ${owned || !canBuy ? 'disabled' : ''}>${owned ? 'ALREADY OWNED' : `BUY ${kind.toUpperCase()}`}</button>`}<button class="secondary" id="leave">BACK TO STREET</button></div>`);
+        <div class="actions">${owned ? '<button id="go-inside">GO INSIDE →</button>' : `<button id="buy-property" ${owned || !canBuy ? 'disabled' : ''}>${owned ? 'ALREADY OWNED' : `BUY ${kind.toUpperCase()}`}</button>`}<button class="secondary" id="leave">BACK TO STREET</button></div>`);
     on('#leave', close);
-    on('#go-inside', enterHouse);
+    on('#go-inside', () => enterRoom(kind));
     on('#buy-property', () => {
         if (!purchaseProperty(state, asset.id))
             return;

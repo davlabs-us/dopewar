@@ -55,8 +55,8 @@ Each street has its own scenery: Mt Hood and pines, a red suspension bridge over
 | **Newsstand** | A price ticker for every open city plus the next stop, with the cheapest seller and best buyer highlighted and a "best haul" tip. |
 | **House** | Buy it, then press **E** at the door to go inside. No income, but it counts toward net worth. |
 | **City Trust (bank)** | Deposit and withdraw. Banked money earns **2% per city visit, up to $250**. Every branch shares one account. |
-| **Motor Co.** | Buy the next ride. |
-| **Business** | Pays rent each time you enter the city from the map. |
+| **Motor Co.** | Buy the next ride. Each purchase plays a short showroom reveal of the new car (E, Space, or a click skips it). |
+| **Business** | Pays rent each time you enter the city from the map. Once you own it, press **E** at the door to go inside. |
 
 ### Inside your houses
 
@@ -75,6 +75,24 @@ Every house has its own interior, a window onto the city, and someone who lives 
 | Miami | Pink and mint deco condo with a flamingo and the ocean outside | Rosa, in a sun hat with a cafecito |
 | Washington DC | Georgetown study with bookshelves, the flag, and the Capitol dome | Senator Pat, with a briefcase |
 | New York City | Brick loft with a wall bike and stock-ticker monitors | Chad, in the finance vest |
+
+### Inside your businesses
+
+Owned businesses open onto their own shop, with the city outside the window and someone behind the counter who runs it for you.
+
+| City | Business | Inside | Behind the counter |
+| --- | --- | --- | --- |
+| Portland | Rose City Cafe | Hanging plants, espresso machine, donut case | Moss, the barista |
+| San Francisco | Bay Laundromat | Tiled walls, washers, stacked dryers | Mrs. Lin |
+| Los Angeles | Sunset Diner | Checkerboard floor, chrome stools, cherry pie, DINER neon | Darla, the waitress |
+| Las Vegas | Neon Arcade | Glowing cabinets, a prize counter | Pixel, holder of every high score |
+| Salt Lake City | Wasatch Books | Floor-to-ceiling shelves and a rolling ladder | Ruth, the bookseller |
+| Denver | Mile High Bikes | Bikes on wall hooks, a tire rack | Rory, the mechanic |
+| Chicago | Windy City Pizza | Brick oven, a deep dish on the counter | Tony, the pizza chef |
+| Dallas | Lone Star BBQ | A smoking barrel smoker, brisket on the board | Dolores, the pitmaster |
+| Miami | Ocean Drive Smoothies | Pastel stripes, blenders, a fruit bowl | Marco |
+| Washington DC | Capitol Coffee | Wood panelling, a newspaper rack, an espresso bar | Tyler, the intern |
+| New York City | Empire Deli | Subway tile, hanging salamis, a meat slicer | Sal |
 
 A *visit* is choosing a city on the map. Reloading, continuing a street, or opening a building doesn't count.
 
@@ -108,6 +126,7 @@ Saves from earlier versions (nine, six, and three cities) upgrade automatically.
 | `src/scenery.ts` | Sky, parallax landmarks and skylines per theme, trees, clouds |
 | `src/cars.ts` | Side-view car art for every vehicle, plus taxis |
 | `src/interiors.ts` | House interiors and the residents who live in them |
+| `src/shops.ts` | Business interiors and the workers who run them |
 | `src/main.ts` | Phaser scene (map and street), interaction spots, HTML panels |
 | `src/style.css` | App shell and panel styles |
 

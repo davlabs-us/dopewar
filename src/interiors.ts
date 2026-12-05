@@ -8,18 +8,18 @@ type G = Phaser.GameObjects.Graphics;
 export type Label = (x: number, y: number, text: string, size: number, color: string, glow?: string) => void;
 export const FLOOR_Y = 548;
 export const DOOR = { x: 40, w: 110 };
-const BASEBOARD = 450;
-const P = (x: number, y: number) => new Phaser.Geom.Point(x, y);
+export const BASEBOARD = 450;
+export const P = (x: number, y: number) => new Phaser.Geom.Point(x, y);
 
-function box(g: G, x: number, y: number, w: number, h: number, c: number, a = 1) { g.fillStyle(c, a); g.fillRect(x, y, w, h); }
-function star(g: G, cx: number, cy: number, r: number, c: number) {
+export function box(g: G, x: number, y: number, w: number, h: number, c: number, a = 1) { g.fillStyle(c, a); g.fillRect(x, y, w, h); }
+export function star(g: G, cx: number, cy: number, r: number, c: number) {
     g.fillStyle(c);
     g.fillPoints(Array.from({ length: 10 }, (_, i) => {
         const a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 ? r * .42 : r;
         return P(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
     }), true);
 }
-function shell(g: G, wall: number, trim: number, floor: number, seam: number) {
+export function shell(g: G, wall: number, trim: number, floor: number, seam: number) {
     box(g, 0, 0, 1100, BASEBOARD, wall);
     box(g, 0, 0, 1100, 16, trim);
     box(g, 0, BASEBOARD, 1100, 170, floor);
@@ -27,7 +27,7 @@ function shell(g: G, wall: number, trim: number, floor: number, seam: number) {
         box(g, 0, y, 1100, 2, seam);
     box(g, 0, BASEBOARD - 12, 1100, 14, trim);
 }
-function door(g: G, color: number, label: Label) {
+export function door(g: G, color: number, label: Label) {
     const { x, w } = DOOR;
     box(g, x - 8, 232, w + 16, BASEBOARD - 232, 0x2a2420);
     box(g, x, 240, w, BASEBOARD - 240, color);
@@ -40,14 +40,14 @@ function door(g: G, color: number, label: Label) {
     g.fillRoundedRect(x + 4, 206, 72, 24, 5);
     label(x + 12, 210, '← OUT', 12, '#f4efe0');
 }
-function plant(g: G, x: number, big = false) {
+export function plant(g: G, x: number, big = false) {
     const s = big ? 1.5 : 1;
     box(g, x - 16 * s, BASEBOARD + 30 - 34 * s, 32 * s, 34 * s, 0xb4643c);
     g.fillStyle(0x3f7a4f);
     for (let i = 0; i < 7; i++)
         g.fillEllipse(x + Math.cos(i * .9) * 20 * s, BASEBOARD + 30 - 34 * s - 18 * s + Math.sin(i * .9) * 10 * s - 10 * s, 26 * s, 14 * s);
 }
-function frame(g: G, x: number, y: number, w: number, h: number, edge: number, inner: (x: number, y: number, w: number, h: number) => void) {
+export function frame(g: G, x: number, y: number, w: number, h: number, edge: number, inner: (x: number, y: number, w: number, h: number) => void) {
     box(g, x - 7, y - 7, w + 14, h + 14, edge);
     inner(x, y, w, h);
 }
@@ -64,7 +64,7 @@ function sofa(g: G, x: number, w: number, color: number, cushion: number) {
     box(g, x + w - 10, y - 4, 6, 6, 0x2a2420);
 }
 // Sky bands, then city-specific shapes, then the window frame on top.
-function windowView(g: G, theme: Theme, x: number, y: number, w: number, h: number, frameColor: number, mullions = 1) {
+export function windowView(g: G, theme: Theme, x: number, y: number, w: number, h: number, frameColor: number, mullions = 1) {
     const skies: Record<Theme, [number, number]> = {
         pines: [0x9dbcc0, 0xd2e0d8], hills: [0x9fbccc, 0xe0e8e2], palms: [0xe88f68, 0xf7dba0], neon: [0x16122e, 0x4a2b58],
         peaks: [0x9fbccb, 0xe3ebe8], rockies: [0x6f9cc4, 0xd7e4ea], lake: [0x3a4f78, 0xd99a7a], texas: [0x5f9fd0, 0xf2deb0],
@@ -593,17 +593,17 @@ export function drawRoom(g: G, theme: Theme, label: Label) {
 // ---------- Residents ----------
 // People share the player's proportions: feet at (x, y), head top near y - 73,
 // drawn at scale s. Arms hang at the sides; extras go on top.
-interface Painter { r(dx: number, dy: number, w: number, h: number, c: number, a?: number): void; c(dx: number, dy: number, rad: number, c: number): void; g: G; s: number; x: number; y: number }
-function painter(g: G, x: number, y: number, s: number): Painter {
+export interface Painter { r(dx: number, dy: number, w: number, h: number, c: number, a?: number): void; c(dx: number, dy: number, rad: number, c: number): void; g: G; s: number; x: number; y: number }
+export function painter(g: G, x: number, y: number, s: number): Painter {
     return {
         g, s, x, y,
         r: (dx, dy, w, h, c, a = 1) => { g.fillStyle(c, a); g.fillRect(x + dx * s, y + dy * s, w * s, h * s); },
         c: (dx, dy, rad, c) => { g.fillStyle(c); g.fillCircle(x + dx * s, y + dy * s, rad * s); }
     };
 }
-type Hair = 'short' | 'long' | 'bob' | 'bun' | 'braid' | 'pomp' | 'curls' | 'slick' | 'updo';
-interface Look { skin: number; hair: number; style: Hair; top: number; sleeves?: number; bottom: number; shoes: number; dress?: number; dressLength?: number; lips?: number }
-function person(p: Painter, o: Look) {
+export type Hair = 'short' | 'long' | 'bob' | 'bun' | 'braid' | 'pomp' | 'curls' | 'slick' | 'updo';
+export interface Look { skin: number; hair: number; style: Hair; top: number; sleeves?: number; bottom: number; shoes: number; dress?: number; dressLength?: number; lips?: number }
+export function person(p: Painter, o: Look) {
     const { r, c } = p;
     if (o.style === 'long' || o.style === 'braid')
         r(-10, -70, 21, o.style === 'long' ? 30 : 8, o.hair);
@@ -650,7 +650,7 @@ function person(p: Painter, o: Look) {
         case 'curls': break;
     }
 }
-function plaid(p: Painter, x: number, y: number, w: number, h: number) {
+export function plaid(p: Painter, x: number, y: number, w: number, h: number) {
     for (let i = 0; i < w; i += 6)
         p.r(x + i, y, 2, h, 0x111111, .55);
     for (let j = 0; j < h; j += 6)
