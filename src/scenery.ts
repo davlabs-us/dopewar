@@ -186,6 +186,55 @@ export function drawFar(g: G, theme: Theme) {
             }
             break;
         }
+        case 'texas': {
+            // Flat plains, pumpjacks, and a tower with a lit ball on top.
+            g.fillStyle(0xc9b48a);
+            g.fillRect(-20, 420, farWidth + 40, 140);
+            ridge(g, 0xb7a27a, 425, [[0, 415], [300, 408], [520, 395], [560, 395], [600, 410], [1000, 405], [1060, 388], [1130, 388], [1170, 405], [farWidth, 412]]);
+            const pump = (x: number) => {
+                g.fillStyle(0x6d5a48);
+                g.fillTriangle(x - 14, 425, x, 385, x + 14, 425);
+                g.fillRect(x - 30, 380, 52, 6);
+                g.fillTriangle(x - 30, 378, x - 40, 392, x - 26, 396);
+                g.fillRect(x - 36, 392, 2, 33);
+            };
+            [150, 420, 880, 1300].forEach(pump);
+            const tx = 700;
+            g.fillStyle(0x8c8f8a);
+            g.fillRect(tx - 6, 180, 12, 245);
+            g.fillRect(tx - 18, 410, 36, 15);
+            g.fillCircle(tx, 175, 34);
+            g.fillStyle(0xf3ead2, .8);
+            for (let a = 0; a < Math.PI * 2; a += Math.PI / 6)
+                for (const r of [12, 24])
+                    g.fillCircle(tx + Math.cos(a) * r, 175 + Math.sin(a) * r, 2.2);
+            break;
+        }
+        case 'beach': {
+            // Open ocean with a cruise ship and a speedboat, sand in front.
+            g.fillStyle(0x3fa3b8);
+            g.fillRect(-20, 330, farWidth + 40, 230);
+            g.fillStyle(0x8fd3dc);
+            for (let x = 0; x < farWidth; x += 70)
+                g.fillRect(x + (x / 70 % 2) * 30, 350 + (x / 70 % 4) * 16, 36, 3);
+            const ship = 380;
+            g.fillStyle(0xf4f4ee);
+            g.fillPoints([new Phaser.Geom.Point(ship, 300), new Phaser.Geom.Point(ship + 260, 300), new Phaser.Geom.Point(ship + 240, 330), new Phaser.Geom.Point(ship + 14, 330)], true);
+            g.fillRect(ship + 30, 280, 190, 20);
+            g.fillRect(ship + 60, 262, 130, 18);
+            g.fillStyle(0x2f6b86);
+            for (let x = ship + 36; x < ship + 214; x += 12)
+                g.fillRect(x, 286, 6, 5);
+            g.fillStyle(0xd8443a);
+            g.fillRect(ship + 150, 240, 22, 22);
+            g.fillStyle(0xffffff);
+            g.fillTriangle(1080, 352, 1130, 352, 1124, 362);
+            g.fillStyle(0xffffff, .6);
+            g.fillRect(1020, 358, 60, 2);
+            g.fillStyle(0xf2dfb2);
+            g.fillRect(-20, 420, farWidth + 40, 140);
+            break;
+        }
         case 'capitol': {
             ridge(g, 0x9db09a, 430, [[0, 410], [400, 400], [900, 410], [farWidth, 400]]);
             const cx = 620;
@@ -245,6 +294,8 @@ const skylineStyles: Record<Theme, SkylineStyle> = {
     peaks: { colors: [0xb6ada0, 0xa79e92], spacing: 135, width: 110, min: 130, max: 220, lit: .15, windowColor: 0x9db5b1 },
     rockies: { colors: [0x9b8a7c, 0x8c9aa8, 0xa89584], spacing: 120, width: 100, min: 150, max: 260, lit: .15, windowColor: 0xc9d6dc },
     lake: { colors: [0x627e91, 0x55707f, 0x6c8797], spacing: 100, width: 90, min: 220, max: 340, lit: .25, windowColor: 0xd0c6a5 },
+    texas: { colors: [0x6f8fa0, 0x5c7d8f, 0x8aa0a8, 0x4f7a7a], spacing: 115, width: 95, min: 180, max: 320, lit: .3, windowColor: 0xbfe6e0 },
+    beach: { colors: [0xf6b8c8, 0xa8e3d2, 0xfbe6a2, 0xf4f1e6, 0xb9d8f2], spacing: 125, width: 115, min: 90, max: 190, lit: .2, windowColor: 0x5fb3c2 },
     capitol: { colors: [0xc6bba5, 0xb3a891], spacing: 160, width: 140, min: 90, max: 140, lit: .1, windowColor: 0xefe8d8 },
     metro: { colors: [0x847e88, 0x6e6773, 0x9a8b84], spacing: 95, width: 88, min: 230, max: 360, lit: .35, windowColor: 0xe9d39a }
 };
@@ -286,7 +337,20 @@ export function drawSkyline(g: G, theme: Theme) {
                 g.fillRect(x + w * .3, y, 2, 50);
             }
         }
-        if ((theme === 'lake' || theme === 'rockies') && rand() < .3) {
+        if (theme === 'beach') {
+            // Art-deco trim: a stepped crown and a coloured band.
+            g.fillStyle(color);
+            g.fillRect(x + w * .3, top - 16, w * .4, 16);
+            g.fillRect(x + w * .42, top - 28, w * .16, 12);
+            g.fillStyle(neonColors[Math.floor(rand() * 2)], .75);
+            g.fillRect(x, top + 4, w, 3);
+        }
+        if (theme === 'texas' && rand() < .35) {
+            // Green outline lights on a glass tower.
+            g.lineStyle(2, 0x6dff9a, .8);
+            g.strokeRect(x + 1, top + 1, w - 2, h);
+        }
+        if ((theme === 'lake' || theme === 'rockies' || theme === 'texas') && rand() < .3) {
             g.fillStyle(color);
             g.fillRect(x + w / 2 - 2, top - 40, 4, 40);
         }
@@ -321,5 +385,5 @@ export function drawTree(g: G, x: number, y: number, kind: 'pine' | 'palm' | 'ro
         g.fillCircle(x - 6, y - 92, 16);
     }
 }
-const trees: Partial<Record<Theme, 'pine' | 'palm' | 'round'>> = { pines: 'pine', peaks: 'pine', rockies: 'pine', palms: 'palm', hills: 'round', capitol: 'round' };
+const trees: Partial<Record<Theme, 'pine' | 'palm' | 'round'>> = { pines: 'pine', peaks: 'pine', rockies: 'pine', palms: 'palm', beach: 'palm', hills: 'round', texas: 'round', capitol: 'round' };
 export function treeKind(theme: Theme) { return trees[theme] ?? null; }

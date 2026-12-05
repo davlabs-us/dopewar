@@ -22,11 +22,11 @@ Open the URL Vite prints. Other options:
 
 ## How to play
 
-Click an unlocked city on the USA map to hit its street. Walk with **A/D** or **← →**, hold **Shift** to run, and press **E** at a door. **Escape** closes a panel or opens the menu. Walk right past the freeway sign to return to the map.
+Click any city on the USA map and your car drives there along the highways. Locked cities can be visited on the map but not entered; an unlocked city opens its street when you arrive. Walk with **A/D** or **← →**, hold **Shift** to run, and press **E** at a door. **Escape** closes a panel or opens the menu. Walk right past the freeway sign to return to the map.
 
 The market flips between LOW and HIGH every ten seconds; HIGH pays 2.4× the LOW price. Base prices also rise along the route, so carrying cargo east pays too. **Shift-click** Buy or Sell to trade the maximum. Each unit takes one cargo slot.
 
-Buying the local ride at the **Motor Co.** completes the city and unlocks the next stop. Dealerships and property sellers make you keep some working cash after a purchase: at least $100, or the cheapest LOW price in the next city if that's higher. A full run takes about 7–9 minutes. Finishing shows your run time and net worth.
+Buying the local ride at the **Motor Co.** completes the city and unlocks the next stop. Dealerships and property sellers make you keep some working cash after a purchase: at least $100, or the cheapest LOW price in the next city if that's higher. A full run takes about 8–10 minutes. Finishing shows your run time and net worth.
 
 ## The route
 
@@ -39,11 +39,13 @@ Buying the local ride at the **Motor Co.** completes the city and unlocks the ne
 | 4 | Las Vegas | Ford Mustang | $2,400 | 48 | I-15 |
 | 5 | Salt Lake City | Jeep Wrangler | $3,000 | 56 | I-80 |
 | 6 | Denver | F-150 Raptor | $3,700 | 64 | I-76 / I-80 |
-| 7 | Chicago | Cadillac CT5 | $4,500 | 72 | I-90 |
-| 8 | Washington DC | Range Rover | $5,400 | 80 | I-95 |
-| 9 | New York City | Porsche 911 | $6,500 | 90 | finish |
+| 7 | Chicago | Cadillac CT5 | $4,500 | 72 | I-44 |
+| 8 | Dallas | Chevy Tahoe | $5,100 | 76 | I-10 |
+| 9 | Miami | Mercedes G-Wagon | $5,800 | 80 | I-95 |
+| 10 | Washington DC | Range Rover | $6,500 | 84 | I-95 |
+| 11 | New York City | Porsche 911 | $7,500 | 90 | finish |
 
-Each street has its own scenery: Mt Hood and pines, a red suspension bridge over the bay, an LA sunset with palms, the Las Vegas strip at night, Wasatch peaks, the Rockies, Chicago's lakefront with an elevated train, the Capitol dome and the monument in DC, and an art-deco spire with water towers in New York. Backgrounds scroll in parallax, clouds drift, and traffic drives by. Your own car is parked at the kerb, and the dealership window shows the next ride.
+Each street has its own scenery: Mt Hood and pines, a red suspension bridge over the bay, an LA sunset with palms, the Las Vegas strip at night, Wasatch peaks, the Rockies, Chicago's lakefront with an elevated train, Dallas pumpjacks and a ball-topped tower among green-lit glass, Miami's pastel art-deco strip with palms and a cruise ship offshore, the Capitol dome and the monument in DC, and an art-deco spire with water towers in New York. Backgrounds scroll in parallax, clouds drift, and traffic drives by. Your own car is parked at the kerb, and the dealership window shows the next ride.
 
 ## Buildings on every street
 
@@ -67,6 +69,8 @@ A *visit* is choosing a city on the map. Reloading, continuing a street, or open
 | Salt Lake City | $2,200 | Wasatch Books | $1,700 | $90 |
 | Denver | $2,600 | Mile High Bikes | $1,950 | $105 |
 | Chicago | $3,000 | Windy City Pizza | $2,200 | $120 |
+| Dallas | $3,200 | Lone Star BBQ | $2,300 | $125 |
+| Miami | $3,400 | Ocean Drive Smoothies | $2,400 | $130 |
 | Washington DC | $3,500 | Capitol Coffee | $2,500 | $135 |
 | New York City | $4,000 | Empire Deli | $2,800 | $150 |
 
@@ -74,7 +78,7 @@ A *visit* is choosing a city on the map. Reloading, continuing a street, or open
 
 Progress autosaves to browser localStorage after trades, purchases, bank moves, and travel, and periodically while walking. **Menu → New run** resets it after confirmation.
 
-Saves from the earlier six-city (and three-city) versions upgrade automatically. Cash, cargo, the car you own, properties, and original market prices are kept. Las Vegas, Denver, and Washington DC slot into the route, and any stop already passed by the car you own counts as completed.
+Saves from earlier versions (nine, six, and three cities) upgrade automatically. Cash, cargo, the car you own, properties, and original market prices are kept. New stops slot into the route, and any stop already passed by the car you own counts as completed. If you were standing beyond a new stop you haven't opened yet, for example in Washington DC with the Cadillac, you start at that stop (Dallas) on the map.
 
 ## Code
 

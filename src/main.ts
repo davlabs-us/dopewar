@@ -35,6 +35,8 @@ function hud() {
 function close() { modal = ''; overlay.className = ''; overlay.innerHTML = ''; game.canvas.focus(); }
 function panel(content: string) { overlay.className = 'active'; overlay.innerHTML = `<section class="panel">${content}</section>`; }
 function on(selector: string, handler: (event: MouseEvent) => void) { document.querySelector(selector)?.addEventListener('click', e => handler(e as MouseEvent)); }
+// Where the car sits on the map after driving to a city it cannot enter yet.
+let mapCar: number | null = null;
 let toastTimer: ReturnType<typeof setTimeout>;
 function toast(text: string) {
     let notice = document.querySelector<HTMLDivElement>('#toast');
@@ -50,12 +52,12 @@ function toast(text: string) {
 }
 function menu() {
     modal = 'menu';
-    panel(`<div class="eyebrow">${cities.length} CITIES. ONE COAST TO COAST RUN.</div><h1>Start small.<br>Leave with more.</h1><p>Trade the market. Upgrade your ride. Bank your profits, buy homes and rent-paying businesses. Work your way from Portland to New York City.</p><p><b>← → / A D</b> walk &nbsp; <b>Shift</b> run &nbsp; <b>E</b> enter &nbsp; <b>Esc</b> close<br>Walk to the freeway exit to return to the map.</p><div class="actions"><button id="continue">${state.screen === 'city' ? 'CONTINUE ON THE STREET' : 'EXPLORE THE MAP'} →</button><button class="secondary" id="reset">NEW RUN</button></div><p class="muted">~7–9 MINUTE ROUTE · OPTIONAL PROPERTY · AUTO SAVED · DESKTOP KEYBOARD</p>`);
+    panel(`<div class="eyebrow">${cities.length} CITIES. ONE COAST TO COAST RUN.</div><h1>Start small.<br>Leave with more.</h1><p>Trade the market. Upgrade your ride. Bank your profits, buy homes and rent-paying businesses. Work your way from Portland to New York City.</p><p><b>← → / A D</b> walk &nbsp; <b>Shift</b> run &nbsp; <b>E</b> enter &nbsp; <b>Esc</b> close<br>Walk to the freeway exit to return to the map.</p><div class="actions"><button id="continue">${state.screen === 'city' ? 'CONTINUE ON THE STREET' : 'EXPLORE THE MAP'} →</button><button class="secondary" id="reset">NEW RUN</button></div><p class="muted">~8–10 MINUTE ROUTE · OPTIONAL PROPERTY · AUTO SAVED · DESKTOP KEYBOARD</p>`);
     on('#continue', close);
     on('#reset', () => {
         panel('<h2>Start a new run?</h2><p>This replaces your saved cash, bank balance, cargo, and city progress.</p><div class="actions"><button id="yes">START FRESH</button><button class="secondary" id="no">KEEP MY RUN</button></div>');
         on('#no', menu);
-        on('#yes', () => { state = fresh(); save(); close(); game.scene.start('world'); });
+        on('#yes', () => { state = fresh(); mapCar = null; save(); close(); game.scene.start('world'); });
     });
 }
 
@@ -236,6 +238,61 @@ class World extends Phaser.Scene {
             this.tweens.add({ targets: ring, scale: 2.1, alpha: 0, duration: 1400, repeat: -1 });
         }
         const placement = { right: [16, -12, 0], left: [-16, -12, 1], below: [0, 16, .5], 'below-left': [-12, 10, 1], 'below-right': [12, 10, 0] } as const;
+        // The car can drive to any city; only unlocked ones can be entered.
+        const spot = (i: number) => project([cities[i].lat, cities[i].lon]);
+        const car = this.add.graphics().setDepth(1);
+        drawCar(car, 0, 0, vehicles[state.vehicle].id, .8);
+        car.setPosition(spot(mapCar ?? state.city).x, spot(mapCar ?? state.city).y - 22);
+        let driving = false;
+        const arrive = (i: number) => {
+            mapCar = i;
+            const c = cities[i];
+            if (!state.unlocked.includes(i)) {
+                toast(`${c.name} is locked. Buy the ${vehicles[i].name} in ${cities[i - 1].name} to open it.`);
+                return;
+            }
+            const visit = visitCity(state, i);
+            if (visit === null)
+                return;
+            mapCar = null;
+            save();
+            this.scene.restart();
+            const parts = [visit.rent && `RENT +${money(visit.rent)}`, visit.interest && `INTEREST +${money(visit.interest)}`].filter(Boolean);
+            if (parts.length)
+                toast(`${parts.join(' · ')} · ${c.name}`);
+        };
+        const drive = (to: number) => {
+            const from = mapCar ?? state.city;
+            if (driving || modal)
+                return;
+            if (from === to)
+                return arrive(to);
+            // Route leg k joins city k and k + 1, so a trip is a run of consecutive legs.
+            let path = legs.slice(Math.min(from, to), Math.max(from, to)).flatMap((pts, n) => n ? pts.slice(1) : pts);
+            if (from > to)
+                path = path.slice().reverse();
+            const lengths = [0];
+            for (let n = 1; n < path.length; n++)
+                lengths.push(lengths[n - 1] + path[n - 1].distance(path[n]));
+            const total = lengths.at(-1)!;
+            const progress = { d: 0 };
+            driving = true;
+            this.tweens.add({
+                targets: progress, d: total, duration: Phaser.Math.Clamp(total * 2.4, 600, 3600), ease: 'Sine.easeInOut',
+                onUpdate: () => {
+                    let n = 1;
+                    while (n < path.length - 1 && lengths[n] < progress.d)
+                        n++;
+                    const a = path[n - 1], b = path[n], t = (progress.d - lengths[n - 1]) / (lengths[n] - lengths[n - 1] || 1);
+                    // Drop onto the road after leaving the marker, rise back above it on arrival.
+                    const lift = Math.min(progress.d, total - progress.d, 40) / 40;
+                    car.setPosition(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - 22 + 14 * lift);
+                    if (Math.abs(b.x - a.x) > .5)
+                        car.scaleX = b.x < a.x ? -1 : 1;
+                },
+                onComplete: () => { driving = false; arrive(to); }
+            });
+        };
         cities.forEach((c, i) => {
             const { x, y } = project([c.lat, c.lon]);
             const unlocked = state.unlocked.includes(i), done = state.completed.includes(i);
@@ -248,30 +305,16 @@ class World extends Phaser.Scene {
                 this.g.fillCircle(x, y, 3.5);
             }
             const [dx, dy, ox] = placement[c.label];
-            const text = this.label(x + dx, y + dy, c.name.toUpperCase(), 14, unlocked ? '#f0f4df' : '#a0b2a6').setOrigin(ox, 0).setStroke('#0f2026', 4);
+            const color = unlocked ? '#f0f4df' : '#a0b2a6';
+            const text = this.label(x + dx, y + dy, c.name.toUpperCase(), 14, color).setOrigin(ox, 0).setStroke('#0f2026', 4);
             const status = this.label(x + dx, y + dy + 18, done ? '✓ COMPLETED' : unlocked ? 'ENTER CITY →' : 'LOCKED · ' + vehicles[i].name.toUpperCase(), 9, unlocked ? '#c4ed76' : '#a0b2a6').setOrigin(ox, 0).setStroke('#0f2026', 3);
-            if (!unlocked)
-                return;
             let area = Phaser.Geom.Rectangle.Union(text.getBounds(), status.getBounds());
             area = Phaser.Geom.Rectangle.Union(area, new Phaser.Geom.Rectangle(x - 16, y - 16, 32, 32));
             const hit = this.add.zone(area.x, area.y, area.width, area.height).setOrigin(0).setInteractive({ useHandCursor: true });
-            hit.on('pointerdown', () => {
-                if (modal)
-                    return;
-                const visit = visitCity(state, i);
-                if (visit === null)
-                    return;
-                save();
-                this.scene.restart();
-                const parts = [visit.rent && `RENT +${money(visit.rent)}`, visit.interest && `INTEREST +${money(visit.interest)}`].filter(Boolean);
-                if (parts.length)
-                    toast(`${parts.join(' · ')} · ${c.name}`);
-            });
+            hit.on('pointerdown', () => drive(i));
             hit.on('pointerover', () => text.setColor('#c4ed76'));
-            hit.on('pointerout', () => text.setColor('#f0f4df'));
+            hit.on('pointerout', () => text.setColor(color));
         });
-        const here = project([cities[state.city].lat, cities[state.city].lon]);
-        drawCar(this.g, here.x, here.y - 22, vehicles[state.vehicle].id, .8);
         const finished = state.completed.length === cities.length;
         this.rect(890, 300, 165, 258, 0x132b31);
         this.label(911, 318, 'YOUR ROUTE', 10, '#c4ed76');
@@ -281,7 +324,7 @@ class World extends Phaser.Scene {
         this.label(911, 472, vehicles[state.vehicle].name, 13);
         this.label(911, 500, finished ? 'RUN COMPLETE ✓' : 'NEXT RIDE', 10, '#92aaa0');
         this.label(911, 520, finished ? vehicles.at(-1)!.name : vehicles[Math.min(state.vehicle + 1, vehicles.length - 1)].name, 15);
-        document.querySelector('#hint')!.textContent = 'CLICK AN UNLOCKED CITY · MENU FOR A NEW RUN';
+        document.querySelector('#hint')!.textContent = 'CLICK ANY CITY TO DRIVE THERE · UNLOCKED CITIES OPEN · MENU FOR A NEW RUN';
     }
 
     // ---------- City street ----------

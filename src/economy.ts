@@ -1,6 +1,6 @@
 import { cities, drugs, vehicles, properties, bankRate, bankInterestCap, type Drug } from './data.ts';
 export interface State {
-    version: 2;
+    version: 3;
     city: number;
     cash: number;
     bank: number;
@@ -27,7 +27,7 @@ export function fixedMarkets(): number[][] {
 }
 export function fresh(now = Date.now()): State {
     return {
-        version: 2, city: 0, cash: 1500, bank: 0, inventory: { Marijuana: 0, Cocaine: 0, Heroin: 0 }, vehicle: 0,
+        version: 3, city: 0, cash: 1500, bank: 0, inventory: { Marijuana: 0, Cocaine: 0, Heroin: 0 }, vehicle: 0,
         completed: [], unlocked: [0], assets: ['starter'], markets: cities.map((_, i) => market(i)), marketEpoch: now,
         screen: 'map', x: 110, startedAt: now, finishedAt: null
     };
@@ -124,7 +124,7 @@ export function valid(s: unknown): s is State {
         return false;
     const a = s as State;
     const cityIndex = (c: number) => Number.isInteger(c) && c >= 0 && c < cities.length;
-    return a.version === 2 && cityIndex(a.city) && Number.isInteger(a.vehicle) && a.vehicle >= 0 && a.vehicle < vehicles.length
+    return a.version === 3 && cityIndex(a.city) && Number.isInteger(a.vehicle) && a.vehicle >= 0 && a.vehicle < vehicles.length
         && Number.isFinite(a.cash) && a.cash >= 0 && Number.isFinite(a.bank) && a.bank >= 0
         && drugs.every(d => Number.isInteger(a.inventory?.[d]) && a.inventory[d] >= 0)
         && Array.isArray(a.unlocked) && a.unlocked.includes(a.city) && a.unlocked.every(cityIndex)
@@ -135,38 +135,50 @@ export function valid(s: unknown): s is State {
         && Number.isFinite(a.startedAt) && (a.finishedAt === null || Number.isFinite(a.finishedAt))
         && cargo(a) <= vehicles[a.vehicle].cargoCapacity;
 }
-// Version 1 had six cities (or three, before that) and index-based property ids.
-// Las Vegas, Denver and Washington DC were inserted between them in version 2.
-const v1Cities = [0, 1, 2, 4, 6, 8];
-const v1Vehicles = ['starter', 'subaru', 'tesla', 'bmw', 'jeep', 'cadillac', 'porsche'];
-function fromV1(o: Record<string, any>, now: number): unknown {
-    if (!Array.isArray(o.markets) || ![3, 6].includes(o.markets.length) || !Number.isInteger(o.vehicle) || !Number.isInteger(o.city))
+// Older saves used shorter routes. For each save version: where its cities sit on
+// today's route, and its vehicle ids in order.
+// v1: six cities (or three, before that) and index-based property ids.
+// v2: nine cities; Dallas and Miami were inserted after Chicago in v3.
+const legacy: Record<number, { cities: number[]; vehicles: string[] }> = {
+    1: { cities: [0, 1, 2, 4, 6, 10], vehicles: ['starter', 'subaru', 'tesla', 'bmw', 'jeep', 'cadillac', 'porsche'] },
+    2: {
+        cities: [0, 1, 2, 3, 4, 5, 6, 9, 10],
+        vehicles: ['starter', 'subaru', 'tesla', 'bmw', 'mustang', 'jeep', 'pickup', 'cadillac', 'rangerover', 'porsche']
+    }
+};
+function upgrade(o: Record<string, any>, now: number): unknown {
+    const from = legacy[o.version];
+    if (!from || !Array.isArray(o.markets) || !Number.isInteger(o.vehicle) || !Number.isInteger(o.city) || !Array.isArray(o.assets))
         return null;
-    const vehicle = vehicles.findIndex(v => v.id === v1Vehicles[o.vehicle]);
-    if (vehicle < 0 || !Array.isArray(o.assets) || v1Cities[o.city] === undefined)
+    const sizes = o.version === 1 ? [3, 6] : [from.cities.length];
+    const vehicle = vehicles.findIndex(v => v.id === from.vehicles[o.vehicle]);
+    const mapped = from.cities[o.city];
+    if (!sizes.includes(o.markets.length) || vehicle < 0 || mapped === undefined)
         return null;
     const markets = cities.map((_, i) => market(i));
-    o.markets.forEach((m: number[], i: number) => { markets[v1Cities[i]] = m; });
+    o.markets.forEach((m: number[], i: number) => { markets[from.cities[i]] = m; });
+    // Any stop the owned ride has passed counts as completed. A player standing past
+    // the new stops goes back to the map at the furthest open city.
     const completed = Array.from({ length: vehicle }, (_, i) => i);
-    // Unlocks follow from the ride owned; a player standing past the new stops goes back to the map.
     const unlocked = Array.from({ length: Math.min(vehicle + 1, cities.length) }, (_, i) => i);
-    const mapped = v1Cities[o.city];
     const city = Math.min(mapped, unlocked.length - 1);
     const assets = o.assets.map((id: string) => {
         const match = /^(house|business)-(\d)$/.exec(id);
-        return match ? `${match[1]}-${cities[v1Cities[Number(match[2])]]?.id}` : id;
+        return match ? `${match[1]}-${cities[from.cities[Number(match[2])]]?.id}` : id;
     });
+    const v1 = o.version === 1;
     return {
-        ...o, version: 2, city, screen: city === mapped ? o.screen : 'map', vehicle, completed, unlocked, assets, markets,
-        bank: 0, startedAt: now, finishedAt: completed.length === cities.length ? now : null
+        ...o, version: 3, city, screen: city === mapped ? o.screen : 'map', vehicle, completed, unlocked, assets, markets,
+        bank: v1 ? 0 : o.bank, startedAt: v1 ? now : o.startedAt,
+        finishedAt: completed.length === cities.length ? (o.finishedAt ?? now) : null
     };
 }
 export function restore(value: unknown, now = Date.now()): State | null {
     if (!value || typeof value !== 'object')
         return null;
     let s: unknown = structuredClone(value);
-    if ((s as State).version as number === 1)
-        s = fromV1(s as Record<string, any>, now);
+    if ((s as State).version !== 3)
+        s = upgrade(s as Record<string, any>, now);
     if (!valid(s))
         return null;
     for (const city of s.completed) {

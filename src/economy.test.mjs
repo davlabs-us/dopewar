@@ -30,6 +30,16 @@ function speedrun(s) {
     return elapsed;
 }
 
+// A version 2 (nine-city) save, as the previous release wrote it.
+function v2Save(overrides = {}) {
+    return {
+        version: 2, city: 0, cash: 1500, bank: 0, inventory: { Marijuana: 0, Cocaine: 0, Heroin: 0 }, vehicle: 0,
+        completed: [], unlocked: [0], assets: ['starter'],
+        markets: Array.from({ length: 9 }, (_, i) => [50 + i, 110 + i, 180 + i]),
+        marketEpoch: 0, screen: 'city', x: 300, startedAt: 10, finishedAt: null, ...overrides
+    };
+}
+
 // A version 1 (six-city) save, as the previous release wrote it.
 function v1Save(overrides = {}) {
     return {
@@ -85,9 +95,9 @@ test('each city has a vehicle to buy and the route ends on the last one', () => 
     });
 });
 
-test('full route is reachable and lands in the 6-9 minute target', () => {
+test('full route is reachable and lands in the 8-10 minute target', () => {
     const elapsed = speedrun(fresh());
-    assert.ok(elapsed >= 300 && elapsed <= 560, `estimated ${elapsed}s`);
+    assert.ok(elapsed >= 420 && elapsed <= 620, `estimated ${elapsed}s`);
 });
 
 test('invalid saves are rejected', () => {
@@ -209,7 +219,7 @@ test('net worth counts cash, bank, owned property, and the current ride', () => 
     assert.equal(netWorth(s), s.cash + 300 + 900);
 });
 
-test('six-city version 1 save migrates onto the nine-city route', () => {
+test('six-city version 1 save migrates onto the current route', () => {
     const old = v1Save({
         cash: 900, city: 3, vehicle: 4, completed: [0, 1, 2, 3], unlocked: [0, 1, 2, 3, 4],
         assets: ['starter', 'subaru', 'tesla', 'bmw', 'jeep', 'house-3', 'business-1'], inventory: { Marijuana: 0, Cocaine: 0, Heroin: 4 },
@@ -217,7 +227,7 @@ test('six-city version 1 save migrates onto the nine-city route', () => {
     });
     const s = restore(old, 777);
     assert.ok(s);
-    assert.equal(s.version, 2);
+    assert.equal(s.version, 3);
     assert.equal(cities[s.city].name, 'Salt Lake City');
     assert.equal(vehicles[s.vehicle].id, 'jeep');
     assert.equal(s.cash, 900);
@@ -246,4 +256,34 @@ test('three-city version 1 save and a finished six-city save both migrate', () =
     assert.equal(done.finishedAt, 42);
     assert.equal(restore(v1Save({ markets: [[1, 2], null, []] })), null);
     assert.equal(restore(v1Save({ vehicle: 99 })), null);
+});
+
+test('version 2 save keeps its progress and steps back to the new Dallas stop', () => {
+    // Standing in Washington DC with the Cadillac bought in Chicago.
+    const old = v2Save({
+        city: 7, vehicle: 7, cash: 2000, bank: 400, completed: [0, 1, 2, 3, 4, 5, 6], unlocked: [0, 1, 2, 3, 4, 5, 6, 7],
+        assets: ['starter', 'cadillac', 'house-chicago']
+    });
+    const s = restore(old, 999);
+    assert.ok(s);
+    assert.equal(s.version, 3);
+    assert.equal(vehicles[s.vehicle].id, 'cadillac');
+    assert.equal(cities[s.city].name, 'Dallas');
+    assert.equal(s.screen, 'map');
+    assert.ok(!s.unlocked.includes(8), 'Miami stays locked until the Tahoe is bought');
+    assert.deepEqual(s.markets[9], old.markets[7], 'Washington keeps its prices');
+    assert.deepEqual(s.markets[6], old.markets[6]);
+    assert.equal(s.bank, 400);
+    assert.equal(s.startedAt, 10);
+    assert.deepEqual(restore(JSON.parse(JSON.stringify(s))), s);
+});
+
+test('finished version 2 save stays finished with its original time', () => {
+    const s = restore(v2Save({ city: 8, vehicle: 9, finishedAt: 500, assets: ['starter', 'porsche'] }), 999);
+    assert.ok(s);
+    assert.equal(cities[s.city].name, 'New York City');
+    assert.equal(s.screen, 'city');
+    assert.equal(s.completed.length, cities.length);
+    assert.equal(s.finishedAt, 500);
+    assert.equal(restore(v2Save({ markets: v2Save().markets.slice(0, 6) })), null);
 });

@@ -13,11 +13,13 @@ const looks: Record<string, CarLook> = {
     jeep: { color: 0x7a7f3c, half: 21, body: 14, roof: 13, cabin: [-18, 8, -18, 6], wheel: 7, extra: 'spare' },
     pickup: { color: 0x5b6670, half: 27, body: 13, roof: 12, cabin: [-4, 13, -2, 9], wheel: 7, extra: 'bed' },
     cadillac: { color: 0x1f262b, half: 27, body: 10, roof: 10, cabin: [-14, 12, -10, 7], wheel: 5.5, extra: 'chrome', glass: 0x4a6470 },
+    tahoe: { color: 0xe9ebe6, half: 27, body: 14, roof: 12, cabin: [-25, 13, -24, 8], wheel: 7, extra: 'chrome' },
+    gwagon: { color: 0xef9ab8, half: 23, body: 14, roof: 14, cabin: [-21, 10, -21, 9], wheel: 6.5, extra: 'spare' },
     rangerover: { color: 0x2e4a3b, half: 25, body: 13, roof: 12, cabin: [-22, 12, -22, 7], wheel: 6.5, extra: 'blackroof' },
     porsche: { color: 0xd2402e, half: 22, body: 8, roof: 10, cabin: [-16, 12, -6, 2], wheel: 6, extra: 'spoiler' },
     taxi: { color: 0xe8ba54, half: 24, body: 11, roof: 10, cabin: [-14, 13, -9, 6], wheel: 6, extra: 'taxi' }
 };
-export const trafficIds = ['subaru', 'tesla', 'bmw', 'mustang', 'jeep', 'pickup', 'cadillac', 'rangerover', 'porsche'];
+export const trafficIds = ['subaru', 'tesla', 'bmw', 'mustang', 'jeep', 'pickup', 'cadillac', 'tahoe', 'gwagon', 'rangerover', 'porsche'];
 
 // Draw a vehicle facing right; (x, y) is just above the axle line.
 export function drawCar(g: Phaser.GameObjects.Graphics, x: number, y: number, id: string, s = 1) {
