@@ -4,6 +4,10 @@ A desktop browser trading game built with TypeScript, Phaser, and Vite. No backe
 
 ## Play it
 
+**Play in your browser: https://davlabs-us.github.io/dopewar/** (deployed from `main` by GitHub Actions)
+
+Or run it locally:
+
 ```sh
 npm install
 npm run dev
